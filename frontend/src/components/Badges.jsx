@@ -1,4 +1,11 @@
 import React from 'react';
+import {
+  AlertOctagon,
+  AlertTriangle,
+  CheckCircle2,
+  HelpCircle,
+  Info,
+} from 'lucide-react';
 
 export function DemoBadge({ className = '' }) {
   return (
@@ -21,39 +28,69 @@ export function LiveBadge({ className = '' }) {
 }
 
 export function DamageBadge({ level }) {
-  const styles = {
-    Critical: 'border-red-500/50 bg-red-500/15 text-red-300',
-    High: 'border-amber-500/50 bg-amber-500/15 text-amber-300',
-    Moderate: 'border-cyan-400/40 bg-cyan-400/10 text-cyan-300',
-    Low: 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300',
-    Unknown: 'border-slate-500/50 bg-slate-500/15 text-slate-300',
+  const config = {
+    Critical: {
+      cls: 'border-red-500/50 bg-red-500/15 text-red-200',
+      Icon: AlertOctagon,
+    },
+    High: {
+      cls: 'border-amber-500/50 bg-amber-500/15 text-amber-200',
+      Icon: AlertTriangle,
+    },
+    Moderate: {
+      cls: 'border-cyan-400/40 bg-cyan-400/10 text-cyan-200',
+      Icon: Info,
+    },
+    Low: {
+      cls: 'border-emerald-500/40 bg-emerald-500/15 text-emerald-200',
+      Icon: CheckCircle2,
+    },
+    Unknown: {
+      cls: 'border-slate-500/50 bg-slate-500/15 text-slate-200',
+      Icon: HelpCircle,
+    },
   };
+  const { cls, Icon } = config[level] || config.Unknown;
   return (
     <span
-      className={`inline-flex items-center rounded-md border px-2.5 py-0.5 text-xs font-semibold ${
-        styles[level] || styles.Unknown
-      }`}
+      className={`inline-flex items-center gap-1 rounded-md border px-2.5 py-0.5 text-xs font-semibold ${cls}`}
     >
-      {level || 'Unknown'}
+      <Icon className="h-3 w-3 shrink-0" aria-hidden="true" />
+      <span>{level || 'Unknown'}</span>
     </span>
   );
 }
 
 export function PriorityBadge({ level }) {
-  const styles = {
-    'P1 - Critical': 'border-red-500/50 bg-red-500/15 text-red-300',
-    'P2 - High': 'border-amber-500/50 bg-amber-500/15 text-amber-300',
-    'P3 - Moderate': 'border-cyan-400/40 bg-cyan-400/10 text-cyan-300',
-    'P4 - Low': 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300',
-    Unassigned: 'border-slate-500/50 bg-slate-600/20 text-slate-300',
+  const config = {
+    'P1 - Critical': {
+      cls: 'border-red-500/50 bg-red-500/15 text-red-200',
+      Icon: AlertOctagon,
+    },
+    'P2 - High': {
+      cls: 'border-amber-500/50 bg-amber-500/15 text-amber-200',
+      Icon: AlertTriangle,
+    },
+    'P3 - Moderate': {
+      cls: 'border-cyan-400/40 bg-cyan-400/10 text-cyan-200',
+      Icon: Info,
+    },
+    'P4 - Low': {
+      cls: 'border-emerald-500/40 bg-emerald-500/15 text-emerald-200',
+      Icon: CheckCircle2,
+    },
+    Unassigned: {
+      cls: 'border-slate-500/50 bg-slate-600/20 text-slate-200',
+      Icon: HelpCircle,
+    },
   };
+  const { cls, Icon } = config[level] || config.Unassigned;
   return (
     <span
-      className={`inline-flex items-center rounded-md border px-2.5 py-0.5 text-xs font-semibold ${
-        styles[level] || styles.Unassigned
-      }`}
+      className={`inline-flex items-center gap-1 rounded-md border px-2.5 py-0.5 text-xs font-semibold ${cls}`}
     >
-      {level || 'Unassigned'}
+      <Icon className="h-3 w-3 shrink-0" aria-hidden="true" />
+      <span>{level || 'Unassigned'}</span>
     </span>
   );
 }
@@ -64,8 +101,8 @@ export function ModeBadge({ mode }) {
     <span
       className={`inline-flex items-center rounded border px-2 py-0.5 font-mono text-[11px] ${
         isGemini
-          ? 'border-cyan-400/40 bg-cyan-400/10 text-cyan-300'
-          : 'border-slate-600 bg-slate-800/80 text-slate-300'
+          ? 'border-cyan-400/40 bg-cyan-400/10 text-cyan-200'
+          : 'border-slate-600 bg-slate-800/80 text-slate-200'
       }`}
     >
       {isGemini ? 'Gemini API' : mode === 'hybrid_gemini_fallback' ? 'Hybrid Gemini/Rule' : 'Rule-Based Fallback'}
@@ -75,10 +112,10 @@ export function ModeBadge({ mode }) {
 
 export function CoordSourceBadge({ source }) {
   const map = {
-    exif_gps: { label: 'EXIF GPS', cls: 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300' },
-    user_provided: { label: 'User Coords', cls: 'border-cyan-400/40 bg-cyan-400/10 text-cyan-300' },
-    demo_simulated: { label: 'Simulated Demo Coords', cls: 'border-amber-500/40 bg-amber-500/10 text-amber-300' },
-    none: { label: 'Unlocated (No GPS)', cls: 'border-slate-600 bg-slate-800 text-slate-400' },
+    exif_gps: { label: 'EXIF GPS', cls: 'border-emerald-500/40 bg-emerald-500/15 text-emerald-200' },
+    user_provided: { label: 'User Coords', cls: 'border-cyan-400/40 bg-cyan-400/10 text-cyan-200' },
+    demo_simulated: { label: 'Simulated Demo Coords', cls: 'border-amber-500/40 bg-amber-500/10 text-amber-200' },
+    none: { label: 'Unlocated (No GPS)', cls: 'border-slate-600 bg-slate-800 text-slate-300' },
   };
   const cfg = map[source] || map.none;
   return (

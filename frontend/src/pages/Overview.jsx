@@ -21,6 +21,8 @@ import {
   YAxis,
 } from 'recharts';
 import { DamageBadge, DemoBadge, LiveBadge, ModeBadge, PriorityBadge } from '../components/Badges';
+import { WorkflowStrip } from '../components/WorkflowStrip';
+import { formatTime } from '../utils/formatters';
 
 const SEVERITY_COLORS = {
   Critical: '#EF4444',
@@ -31,7 +33,7 @@ const SEVERITY_COLORS = {
 };
 
 export function Overview({
-  reports,
+  reports = [],
   demoContext,
   onNavigate,
   onSelectReport,
@@ -122,7 +124,7 @@ export function Overview({
         <div>
           <div className="flex flex-wrap items-center gap-2">
             <span className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-cyan-300">
-              <Radar className="h-4 w-4" />
+              <Radar className="h-4 w-4" aria-hidden="true" />
               Active Disaster Scenario
             </span>
             <DemoBadge />
@@ -130,23 +132,27 @@ export function Overview({
           <h1 className="mt-1.5 text-xl font-bold text-white">
             {demoContext?.scenario?.name || 'DEMO: Coastal Monsoon Surge — Sector 4 Basin'}
           </h1>
-          <p className="mt-1 text-sm text-slate-400">
+          <p className="mt-1 text-sm text-slate-300">
             {demoContext?.scenario?.region || 'Adyar–Velachery Urban Floodplain (Simulated)'} ·
             Upload an image anytime to run live detection alongside demonstration intelligence.
           </p>
         </div>
 
         <button
+          type="button"
           onClick={() => onNavigate('image-analysis')}
           className="inline-flex shrink-0 items-center justify-center gap-2 rounded-lg bg-cyan-400 px-4 py-2.5 text-sm font-semibold text-[#0B1220] transition hover:bg-cyan-300"
         >
-          <ScanSearch className="h-4 w-4" />
+          <ScanSearch className="h-4 w-4" aria-hidden="true" />
           Analyze New Image
         </button>
       </div>
 
+      {/* Problem Statement Workflow Strip */}
+      <WorkflowStrip onNavigate={onNavigate} />
+
       {/* KPI Grid */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <section aria-label="Operational key metrics" className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <KpiCard
           title="Total Detected Objects"
           value={stats.totalObjects}
@@ -176,28 +182,28 @@ export function Overview({
           accent="red"
           isDemo
         />
-      </div>
+      </section>
 
       {/* Charts Row */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-        <div className="rounded-xl border border-[#24324A] bg-[#151F30] p-5">
+        <section aria-label="Disaster severity distribution" className="rounded-xl border border-[#24324A] bg-[#151F30] p-5">
           <div className="mb-4 flex items-center justify-between">
             <div>
               <h2 className="text-sm font-semibold text-white">Disaster Severity Distribution</h2>
-              <p className="text-xs text-slate-400">
+              <p className="text-xs text-slate-300">
                 Breakdown by Damage Assessment Agent classification
               </p>
             </div>
-            <span className="rounded border border-[#24324A] bg-[#0B1220] px-2 py-1 font-mono text-[11px] text-slate-300">
+            <span className="rounded border border-[#24324A] bg-[#0B1220] px-2 py-1 font-mono text-[11px] text-slate-200">
               n = {reports.length}
             </span>
           </div>
-          <div className="h-60">
+          <div className="h-60" role="img" aria-label={`Bar chart showing severity across ${reports.length} reports`}>
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={stats.severityData} margin={{ top: 10, right: 12, left: -18, bottom: 0 }}>
                 <CartesianGrid strokeDasharray="3 3" stroke="#24324A" vertical={false} />
-                <XAxis dataKey="name" stroke="#94A3B8" fontSize={12} tickLine={false} />
-                <YAxis stroke="#94A3B8" fontSize={12} tickLine={false} allowDecimals={false} />
+                <XAxis dataKey="name" stroke="#CBD5E1" fontSize={12} tickLine={false} />
+                <YAxis stroke="#CBD5E1" fontSize={12} tickLine={false} allowDecimals={false} />
                 <Tooltip
                   contentStyle={{
                     backgroundColor: '#0B1220',
@@ -215,27 +221,27 @@ export function Overview({
               </BarChart>
             </ResponsiveContainer>
           </div>
-        </div>
+        </section>
 
-        <div className="rounded-xl border border-[#24324A] bg-[#151F30] p-5">
+        <section aria-label="Object detection statistics" className="rounded-xl border border-[#24324A] bg-[#151F30] p-5">
           <div className="mb-4 flex items-center justify-between">
             <div>
               <h2 className="text-sm font-semibold text-white">Object Detection Statistics</h2>
-              <p className="text-xs text-slate-400">
+              <p className="text-xs text-slate-300">
                 Detected classes across live uploads &amp; demo telemetry
               </p>
             </div>
-            <span className="rounded border border-[#24324A] bg-[#0B1220] px-2 py-1 font-mono text-[11px] text-cyan-300">
+            <span className="rounded border border-[#24324A] bg-[#0B1220] px-2 py-1 font-mono text-[11px] text-cyan-200">
               {stats.totalObjects} objects
             </span>
           </div>
-          <div className="h-60">
+          <div className="h-60" role="img" aria-label={`Bar chart of ${stats.totalObjects} detected objects`}>
             {stats.objectData.length > 0 ? (
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={stats.objectData} margin={{ top: 10, right: 12, left: -18, bottom: 0 }}>
                   <CartesianGrid strokeDasharray="3 3" stroke="#24324A" vertical={false} />
-                  <XAxis dataKey="name" stroke="#94A3B8" fontSize={12} tickLine={false} />
-                  <YAxis stroke="#94A3B8" fontSize={12} tickLine={false} allowDecimals={false} />
+                  <XAxis dataKey="name" stroke="#CBD5E1" fontSize={12} tickLine={false} />
+                  <YAxis stroke="#CBD5E1" fontSize={12} tickLine={false} allowDecimals={false} />
                   <Tooltip
                     contentStyle={{
                       backgroundColor: '#0B1220',
@@ -249,24 +255,25 @@ export function Overview({
                 </BarChart>
               </ResponsiveContainer>
             ) : (
-              <div className="flex h-full items-center justify-center text-sm text-slate-500">
+              <div className="flex h-full items-center justify-center text-sm text-slate-300">
                 No object detections recorded yet.
               </div>
             )}
           </div>
-        </div>
+        </section>
       </div>
 
       {/* Bottom 3-column operational feeds */}
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-3">
         {/* Recent Analysis History */}
-        <div className="rounded-xl border border-[#24324A] bg-[#151F30] p-5">
+        <section aria-label="Recent analysis history" className="rounded-xl border border-[#24324A] bg-[#151F30] p-5">
           <div className="mb-4 flex items-center justify-between">
             <h2 className="flex items-center gap-2 text-sm font-semibold text-white">
-              <Activity className="h-4 w-4 text-cyan-400" />
+              <Activity className="h-4 w-4 text-cyan-400" aria-hidden="true" />
               Recent Analysis History
             </h2>
             <button
+              type="button"
               onClick={() => onNavigate('reports')}
               className="text-xs font-medium text-cyan-300 hover:text-cyan-200"
             >
@@ -292,33 +299,33 @@ export function Overview({
                       </span>
                       {r.is_demo_data ? <DemoBadge /> : <LiveBadge />}
                     </div>
-                    <div className="mt-1 truncate text-xs text-slate-400">
+                    <div className="mt-1 truncate text-xs text-slate-300">
                       {r.pipeline?.geospatial_agent?.affected_zone_name || r.image_filename}
                     </div>
-                    <div className="mt-1 text-[11px] text-slate-500">
-                      {r.detection_summary?.total_objects || 0} object(s) ·{' '}
-                      {new Date(r.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                    <div className="mt-1 text-[11px] text-slate-400">
+                      {r.detection_summary?.total_objects || 0} object(s) · {formatTime(r.timestamp)}
                     </div>
                   </div>
                   <DamageBadge level={r.pipeline?.damage_assessment_agent?.damage_level} />
                 </button>
               ))
             ) : (
-              <div className="rounded-lg border border-[#24324A] bg-[#0B1220]/60 p-4 text-xs text-slate-400">
+              <div className="rounded-lg border border-[#24324A] bg-[#0B1220]/60 p-4 text-xs text-slate-300">
                 No analysis records visible. Upload an image or enable Demonstration Data in Settings.
               </div>
             )}
           </div>
-        </div>
+        </section>
 
         {/* Priority Alerts */}
-        <div className="rounded-xl border border-[#24324A] bg-[#151F30] p-5">
+        <section aria-label="Priority alerts" className="rounded-xl border border-[#24324A] bg-[#151F30] p-5">
           <div className="mb-4 flex items-center justify-between">
             <h2 className="flex items-center gap-2 text-sm font-semibold text-white">
-              <AlertTriangle className="h-4 w-4 text-red-400" />
+              <AlertTriangle className="h-4 w-4 text-red-400" aria-hidden="true" />
               Priority Alerts
             </h2>
             <button
+              type="button"
               onClick={() => onNavigate('response-planning')}
               className="text-xs font-medium text-cyan-300 hover:text-cyan-200"
             >
@@ -334,35 +341,36 @@ export function Overview({
                 >
                   <div className="flex items-center justify-between gap-2">
                     <PriorityBadge level={r.pipeline?.risk_prioritisation_agent?.priority_level} />
-                    <span className="font-mono text-xs font-semibold text-slate-300">
+                    <span className="font-mono text-xs font-semibold text-slate-200">
                       Risk {r.pipeline?.risk_prioritisation_agent?.risk_score}/100
                     </span>
                   </div>
                   <div className="mt-2 flex items-center gap-1.5 text-xs font-medium text-white">
-                    <MapPin className="h-3.5 w-3.5 text-red-400" />
+                    <MapPin className="h-3.5 w-3.5 text-red-400" aria-hidden="true" />
                     {r.pipeline?.geospatial_agent?.affected_zone_name}
                   </div>
-                  <p className="mt-1 text-xs leading-relaxed text-slate-400">
+                  <p className="mt-1 text-xs leading-relaxed text-slate-300">
                     {r.pipeline?.response_planning_agent?.recommended_first_actions?.[0]}
                   </p>
                 </div>
               ))
             ) : (
-              <div className="rounded-lg border border-[#24324A] bg-[#0B1220]/60 p-4 text-xs text-slate-400">
+              <div className="rounded-lg border border-[#24324A] bg-[#0B1220]/60 p-4 text-xs text-slate-300">
                 No P1/P2 high-priority alerts active.
               </div>
             )}
           </div>
-        </div>
+        </section>
 
         {/* Recent AI Agent Activities */}
-        <div className="rounded-xl border border-[#24324A] bg-[#151F30] p-5">
+        <section aria-label="Recent AI agent activities" className="rounded-xl border border-[#24324A] bg-[#151F30] p-5">
           <div className="mb-4 flex items-center justify-between">
             <h2 className="flex items-center gap-2 text-sm font-semibold text-white">
-              <Cpu className="h-4 w-4 text-cyan-400" />
+              <Cpu className="h-4 w-4 text-cyan-400" aria-hidden="true" />
               Recent AI Agent Activities
             </h2>
             <button
+              type="button"
               onClick={() => onNavigate('ai-intelligence')}
               className="text-xs font-medium text-cyan-300 hover:text-cyan-200"
             >
@@ -380,20 +388,20 @@ export function Overview({
                     <span className="text-xs font-semibold text-cyan-300">{item.agentName}</span>
                     <ModeBadge mode={item.mode} />
                   </div>
-                  <p className="mt-1.5 line-clamp-2 text-xs text-slate-300">{item.summary}</p>
-                  <div className="mt-1.5 flex items-center justify-between text-[11px] text-slate-500">
+                  <p className="mt-1.5 line-clamp-2 text-xs text-slate-200">{item.summary}</p>
+                  <div className="mt-1.5 flex items-center justify-between text-[11px] text-slate-400">
                     <span className="font-mono">{item.analysisId}</span>
                     <span>{item.duration} ms</span>
                   </div>
                 </div>
               ))
             ) : (
-              <div className="rounded-lg border border-[#24324A] bg-[#0B1220]/60 p-4 text-xs text-slate-400">
+              <div className="rounded-lg border border-[#24324A] bg-[#0B1220]/60 p-4 text-xs text-slate-300">
                 No agent traces recorded yet.
               </div>
             )}
           </div>
-        </div>
+        </section>
       </div>
     </div>
   );
@@ -412,7 +420,7 @@ function KpiCard({ title, value, subtitle, icon: Icon, accent = 'cyan', isDemo =
       <div className="flex items-start justify-between gap-3">
         <div>
           <div className="flex items-center gap-2">
-            <span className="text-xs font-medium text-slate-400">{title}</span>
+            <span className="text-xs font-medium text-slate-300">{title}</span>
             {isDemo && <DemoBadge />}
           </div>
           <div className="mt-2 font-mono text-3xl font-bold tracking-tight text-white">
@@ -420,10 +428,10 @@ function KpiCard({ title, value, subtitle, icon: Icon, accent = 'cyan', isDemo =
           </div>
         </div>
         <div className={`rounded-lg border p-2.5 ${accentStyles[accent]}`}>
-          <Icon className="h-5 w-5" />
+          <Icon className="h-5 w-5" aria-hidden="true" />
         </div>
       </div>
-      <div className="mt-3 text-xs text-slate-400">{subtitle}</div>
+      <div className="mt-3 text-xs text-slate-300">{subtitle}</div>
     </div>
   );
 }

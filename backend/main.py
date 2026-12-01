@@ -7,7 +7,7 @@ import re
 from typing import Any, Dict, List, Optional
 import uuid
 
-from fastapi import FastAPI, File, Form, HTTPException, Query, UploadFile
+from fastapi import FastAPI, File, Form, HTTPException, Query, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
@@ -37,6 +37,11 @@ from utils.image_processing import (
     extract_exif_gps,
     save_upload_bytes,
 )
+from utils.security import (
+    RateLimitMiddleware,
+    SecurityHeadersMiddleware,
+    SlidingWindowRateLimiter,
+)
 
 
 logging.basicConfig(
@@ -53,6 +58,10 @@ app = FastAPI(
     description="FloodGuard AI — Agentic AI-Powered Disaster Assessment and Emergency Response API",
 )
 
+rate_limiter = SlidingWindowRateLimiter(max_requests=settings.rate_limit_per_minute, window_seconds=60)
+
+app.add_middleware(SecurityHeadersMiddleware)
+app.add_middleware(RateLimitMiddleware, limiter=rate_limiter)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origins,
@@ -60,6 +69,13 @@ app.add_middleware(
     allow_methods=["GET", "POST", "OPTIONS"],
     allow_headers=["*"],
 )
+
+
+@app.exception_handler(Exception)
+async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONResponse:
+    logger.exception("Unhandled error on %s %s: %s", request.method, request.url.path, exc)
+    detail = "Internal server error." if settings.is_production else f"Internal server error: {exc}"
+    return JSONResponse(status_code=500, content={"detail": detail})
 
 app.mount("/uploads", StaticFiles(directory=str(UPLOAD_DIR)), name="uploads")
 
@@ -182,7 +198,12 @@ async def analyze_image(
         saved_path.unlink(missing_ok=True)
         annotated_path.unlink(missing_ok=True)
         logger.exception("Image analysis failed for %s: %s", file.filename, exc)
-        raise HTTPException(status_code=400, detail=f"Image processing failed: {exc}") from exc
+        detail = (
+            "Image processing failed. Verify file format and integrity."
+            if settings.is_production
+            else f"Image processing failed: {exc}"
+        )
+        raise HTTPException(status_code=400, detail=detail) from exc
 
     pipeline = await run_multi_agent_pipeline(
         detections=detections,

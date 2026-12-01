@@ -3,14 +3,10 @@ import {
   UploadCloud,
   ScanSearch,
   Download,
-  AlertCircle,
   CheckCircle2,
   MapPin,
-  Layers,
-  Eye,
   Sparkles,
   Loader2,
-  Info,
   X,
 } from 'lucide-react';
 import { api, downloadFileFromUrl, resolveAssetUrl } from '../services/api';
@@ -20,6 +16,7 @@ import {
   ModeBadge,
   PriorityBadge,
 } from '../components/Badges';
+import { AlertBanner } from '../components/AlertBanner';
 
 const MAX_FILE_BYTES = 15 * 1024 * 1024;
 
@@ -39,7 +36,7 @@ export function ImageAnalysis({
   const [longitude, setLongitude] = useState('');
   const [locationLabel, setLocationLabel] = useState('');
   const [contextNotes, setContextNotes] = useState('');
-  const [confThreshold, setConfThreshold] = useState(settings.confidenceThreshold ?? 0.25);
+  const [confThreshold, setConfThreshold] = useState(settings?.confidenceThreshold ?? 0.25);
 
   const [processingStep, setProcessingStep] = useState(null);
   const [error, setError] = useState(null);
@@ -49,8 +46,8 @@ export function ImageAnalysis({
   const [viewMode, setViewMode] = useState('annotated'); // annotated | overlay | original
 
   useEffect(() => {
-    setConfThreshold(settings.confidenceThreshold ?? 0.25);
-  }, [settings.confidenceThreshold]);
+    setConfThreshold(settings?.confidenceThreshold ?? 0.25);
+  }, [settings?.confidenceThreshold]);
 
   useEffect(() => {
     return () => {
@@ -150,7 +147,7 @@ export function ImageAnalysis({
         coordSource: srcVal,
         contextNotes: contextNotes.trim() || null,
         confidenceThreshold: confThreshold,
-        aiMode: settings.aiMode,
+        aiMode: settings?.aiMode || 'auto',
       });
 
       setActiveResult(report);
@@ -170,7 +167,7 @@ export function ImageAnalysis({
       const report = await api.analyzeSampleImage({
         attachDemoCoords: coordMode !== 'auto',
         confidenceThreshold: confThreshold,
-        aiMode: settings.aiMode,
+        aiMode: settings?.aiMode || 'auto',
       });
       setActiveResult(report);
       setViewMode('annotated');
@@ -201,7 +198,7 @@ export function ImageAnalysis({
       <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
         <div>
           <h1 className="text-xl font-bold text-white">Image Analysis &amp; Object Detection</h1>
-          <p className="mt-1 text-sm text-slate-400">
+          <p className="mt-1 text-sm text-slate-300">
             Upload aerial, drone, or ground disaster imagery (JPG, JPEG, PNG) to run object detection
             and the 5-agent assessment pipeline.
           </p>
@@ -210,9 +207,9 @@ export function ImageAnalysis({
           type="button"
           onClick={runSampleAnalysis}
           disabled={Boolean(processingStep)}
-          className="inline-flex items-center gap-2 rounded-lg border border-cyan-400/40 bg-cyan-400/10 px-4 py-2 text-xs font-semibold text-cyan-300 transition hover:bg-cyan-400/20 disabled:opacity-50"
+          className="inline-flex items-center gap-2 rounded-lg border border-cyan-400/40 bg-cyan-400/10 px-4 py-2 text-xs font-semibold text-cyan-200 transition hover:bg-cyan-400/20 disabled:opacity-50"
         >
-          <Sparkles className="h-4 w-4" />
+          <Sparkles className="h-4 w-4" aria-hidden="true" />
           Test with Sample UAV Image
         </button>
       </div>
@@ -220,12 +217,14 @@ export function ImageAnalysis({
       {/* Upload & Options Grid */}
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
         {/* Left: Upload + Controls */}
-        <div className="space-y-5 xl:col-span-5">
+        <section aria-label="Image upload and analysis parameters" className="space-y-5 xl:col-span-5">
           <div className="rounded-xl border border-[#24324A] bg-[#151F30] p-5">
+            <h2 className="mb-3 text-sm font-semibold text-white">1. Select Disaster Imagery</h2>
+
             <div
               role="button"
               tabIndex={0}
-              aria-label="Upload disaster image"
+              aria-label="Upload disaster image. Drag and drop or press Enter to choose a JPG, JPEG, or PNG file"
               onDragOver={(e) => {
                 e.preventDefault();
                 setIsDragging(true);
@@ -246,24 +245,26 @@ export function ImageAnalysis({
               }`}
             >
               <input
+                id="disaster-image-input"
                 ref={fileInputRef}
                 type="file"
                 accept=".jpg,.jpeg,.png,image/jpeg,image/png"
+                aria-label="Choose JPG, JPEG, or PNG image file"
                 className="hidden"
                 onChange={(e) => handleFileChosen(e.target.files?.[0])}
               />
-              <UploadCloud className="mx-auto h-10 w-10 text-cyan-400" />
+              <UploadCloud className="mx-auto h-10 w-10 text-cyan-400" aria-hidden="true" />
               <div className="mt-3 text-sm font-semibold text-white">
                 {selectedFile ? selectedFile.name : 'Drag & drop image or click to browse'}
               </div>
-              <div className="mt-1 text-xs text-slate-400">
+              <div className="mt-1 text-xs text-slate-300">
                 Supports JPG, JPEG, PNG up to 15 MB · EXIF GPS auto-extracted when present
               </div>
             </div>
 
             {previewUrl && (
               <div className="mt-4 overflow-hidden rounded-lg border border-[#24324A] bg-[#0B1220]">
-                <div className="flex items-center justify-between border-b border-[#24324A] px-3 py-2 text-xs text-slate-400">
+                <div className="flex items-center justify-between border-b border-[#24324A] px-3 py-2 text-xs text-slate-300">
                   <span>Upload Preview</span>
                   <div className="flex items-center gap-3">
                     <span className="font-mono">
@@ -272,16 +273,17 @@ export function ImageAnalysis({
                     <button
                       type="button"
                       onClick={handleClearFile}
-                      className="inline-flex items-center gap-1 rounded border border-[#24324A] px-1.5 py-0.5 text-[11px] text-slate-300 hover:border-red-400/50 hover:text-red-300"
+                      aria-label="Clear selected image"
+                      className="inline-flex items-center gap-1 rounded border border-[#24324A] px-1.5 py-0.5 text-[11px] text-slate-200 hover:border-red-400/50 hover:text-red-200"
                     >
-                      <X className="h-3 w-3" />
+                      <X className="h-3 w-3" aria-hidden="true" />
                       Clear
                     </button>
                   </div>
                 </div>
                 <img
                   src={previewUrl}
-                  alt="Selected upload preview"
+                  alt={selectedFile ? `Preview of ${selectedFile.name}` : 'Selected upload preview'}
                   className="max-h-52 w-full object-contain"
                 />
               </div>
@@ -289,10 +291,10 @@ export function ImageAnalysis({
 
             {/* Coordinates configuration */}
             <div className="mt-5 space-y-3 border-t border-[#24324A] pt-4">
-              <label className="block text-xs font-semibold uppercase tracking-wider text-slate-300">
+              <div id="coord-source-label" className="text-xs font-semibold uppercase tracking-wider text-slate-200">
                 Geolocation Source
-              </label>
-              <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+              </div>
+              <div role="group" aria-labelledby="coord-source-label" className="grid grid-cols-1 gap-2 sm:grid-cols-3">
                 {[
                   { id: 'auto', label: 'EXIF / Unlocated' },
                   { id: 'manual', label: 'Manual Lat/Lon' },
@@ -301,11 +303,12 @@ export function ImageAnalysis({
                   <button
                     key={opt.id}
                     type="button"
+                    aria-pressed={coordMode === opt.id}
                     onClick={() => setCoordMode(opt.id)}
                     className={`rounded-lg border px-3 py-2 text-xs font-medium transition ${
                       coordMode === opt.id
-                        ? 'border-cyan-400/50 bg-cyan-400/10 text-cyan-300'
-                        : 'border-[#24324A] bg-[#0B1220] text-slate-400 hover:text-slate-200'
+                        ? 'border-cyan-400/50 bg-cyan-400/10 text-cyan-200'
+                        : 'border-[#24324A] bg-[#0B1220] text-slate-300 hover:text-white'
                     }`}
                   >
                     {opt.label}
@@ -316,8 +319,11 @@ export function ImageAnalysis({
               {coordMode === 'manual' && (
                 <div className="grid grid-cols-2 gap-3 pt-1">
                   <div>
-                    <label className="text-[11px] text-slate-400">Latitude</label>
+                    <label htmlFor="manual-lat" className="text-[11px] text-slate-300">
+                      Latitude
+                    </label>
                     <input
+                      id="manual-lat"
                       type="text"
                       placeholder="12.9792"
                       value={latitude}
@@ -326,8 +332,11 @@ export function ImageAnalysis({
                     />
                   </div>
                   <div>
-                    <label className="text-[11px] text-slate-400">Longitude</label>
+                    <label htmlFor="manual-lon" className="text-[11px] text-slate-300">
+                      Longitude
+                    </label>
                     <input
+                      id="manual-lon"
                       type="text"
                       placeholder="80.2214"
                       value={longitude}
@@ -336,8 +345,11 @@ export function ImageAnalysis({
                     />
                   </div>
                   <div className="col-span-2">
-                    <label className="text-[11px] text-slate-400">Location Label (Optional)</label>
+                    <label htmlFor="manual-label" className="text-[11px] text-slate-300">
+                      Location Label (Optional)
+                    </label>
                     <input
+                      id="manual-label"
                       type="text"
                       placeholder="e.g. East Embankment Bridge"
                       value={locationLabel}
@@ -349,13 +361,13 @@ export function ImageAnalysis({
               )}
 
               {coordMode === 'auto' && (
-                <p className="text-[11px] text-slate-400">
-                  Reads EXIF GPS if embedded in image. Otherwise marked unlocated (no arbitrary coordinates assigned).
+                <p className="text-[11px] text-slate-300">
+                  Reads EXIF GPS if embedded in image. Otherwise marked unlocated (no arbitrary coordinates assigned; sub-10m accuracy is not claimed without ground control).
                 </p>
               )}
 
               {coordMode === 'demo' && (
-                <p className="text-[11px] text-amber-300/90">
+                <p className="text-[11px] text-amber-200">
                   Attaches clearly labeled simulated coordinates (12.9785, 80.2248) so you can test map &amp; routing agents.
                 </p>
               )}
@@ -365,10 +377,13 @@ export function ImageAnalysis({
             <div className="mt-4 space-y-3 border-t border-[#24324A] pt-4">
               <div>
                 <div className="flex justify-between text-xs">
-                  <span className="text-slate-300">Confidence Threshold</span>
+                  <label htmlFor="confidence-slider" className="text-slate-200">
+                    Confidence Threshold
+                  </label>
                   <span className="font-mono text-cyan-300">{(confThreshold * 100).toFixed(0)}%</span>
                 </div>
                 <input
+                  id="confidence-slider"
                   type="range"
                   min="0.1"
                   max="0.8"
@@ -380,8 +395,11 @@ export function ImageAnalysis({
               </div>
 
               <div>
-                <label className="text-xs text-slate-300">Operator Context Notes (Optional)</label>
+                <label htmlFor="operator-notes" className="text-xs text-slate-200">
+                  Operator Context Notes (Optional)
+                </label>
                 <textarea
+                  id="operator-notes"
                   rows={2}
                   value={contextNotes}
                   onChange={(e) => setContextNotes(e.target.value)}
@@ -391,16 +409,15 @@ export function ImageAnalysis({
               </div>
             </div>
 
-            {error && (
-              <div className="mt-4 flex items-start gap-2 rounded-lg border border-red-500/40 bg-red-500/10 p-3 text-xs text-red-200">
-                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-400" />
-                <span>{error}</span>
-              </div>
-            )}
+            <AlertBanner variant="error" message={error} className="mt-4" />
 
             {processingStep && (
-              <div className="mt-4 flex items-center gap-2.5 rounded-lg border border-cyan-400/30 bg-cyan-400/10 p-3 text-xs text-cyan-200">
-                <Loader2 className="h-4 w-4 animate-spin text-cyan-300" />
+              <div
+                role="status"
+                aria-live="polite"
+                className="mt-4 flex items-center gap-2.5 rounded-lg border border-cyan-400/30 bg-cyan-400/10 p-3 text-xs text-cyan-100"
+              >
+                <Loader2 className="h-4 w-4 animate-spin text-cyan-300" aria-hidden="true" />
                 <span>{processingStep}</span>
               </div>
             )}
@@ -411,42 +428,42 @@ export function ImageAnalysis({
               disabled={!selectedFile || Boolean(processingStep)}
               className="mt-5 flex w-full items-center justify-center gap-2 rounded-lg bg-cyan-400 px-4 py-2.5 text-sm font-semibold text-[#0B1220] transition hover:bg-cyan-300 disabled:cursor-not-allowed disabled:opacity-45"
             >
-              <ScanSearch className="h-4 w-4" />
+              <ScanSearch className="h-4 w-4" aria-hidden="true" />
               Run Detection &amp; AI Pipeline
             </button>
           </div>
-        </div>
+        </section>
 
         {/* Right: Annotated Output & Detections */}
-        <div className="space-y-5 xl:col-span-7">
+        <section aria-label="Detection results and assessment output" className="space-y-5 xl:col-span-7">
           {activeResult ? (
             <>
-              {/* Visual Output Card */}
               <div className="rounded-xl border border-[#24324A] bg-[#151F30] p-5">
                 <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#24324A] pb-3">
                   <div className="flex items-center gap-2.5">
-                    <CheckCircle2 className="h-4 w-4 text-emerald-400" />
-                    <span className="font-mono text-sm font-bold text-white">
+                    <CheckCircle2 className="h-4 w-4 text-emerald-400" aria-hidden="true" />
+                    <h2 className="font-mono text-sm font-bold text-white">
                       {activeResult.analysis_id}
-                    </span>
+                    </h2>
                     <CoordSourceBadge source={activeResult.coordinates?.source || 'none'} />
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2">
-                    <div className="inline-flex rounded-lg border border-[#24324A] bg-[#0B1220] p-0.5 text-xs">
+                    <div role="group" aria-label="Image view mode" className="inline-flex rounded-lg border border-[#24324A] bg-[#0B1220] p-0.5 text-xs">
                       {[
-                        { id: 'annotated', label: 'Annotated', icon: Layers },
-                        { id: 'overlay', label: 'Interactive Boxes', icon: Eye },
-                        { id: 'original', label: 'Original', icon: Eye },
+                        { id: 'annotated', label: 'Annotated' },
+                        { id: 'overlay', label: 'Interactive Boxes' },
+                        { id: 'original', label: 'Original' },
                       ].map((tab) => (
                         <button
                           key={tab.id}
                           type="button"
+                          aria-pressed={viewMode === tab.id}
                           onClick={() => setViewMode(tab.id)}
                           className={`rounded-md px-2.5 py-1 font-medium transition ${
                             viewMode === tab.id
-                              ? 'bg-cyan-400/15 text-cyan-300'
-                              : 'text-slate-400 hover:text-white'
+                              ? 'bg-cyan-400/15 text-cyan-200'
+                              : 'text-slate-300 hover:text-white'
                           }`}
                         >
                           {tab.label}
@@ -458,9 +475,9 @@ export function ImageAnalysis({
                       <button
                         type="button"
                         onClick={handleDownloadAnnotated}
-                        className="inline-flex items-center gap-1.5 rounded-lg border border-[#24324A] bg-[#0B1220] px-3 py-1.5 text-xs font-medium text-slate-200 hover:border-cyan-400/40 hover:text-cyan-300"
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-[#24324A] bg-[#0B1220] px-3 py-1.5 text-xs font-medium text-slate-200 hover:border-cyan-400/40 hover:text-cyan-200"
                       >
-                        <Download className="h-3.5 w-3.5" />
+                        <Download className="h-3.5 w-3.5" aria-hidden="true" />
                         Download Annotated
                       </button>
                     )}
@@ -472,45 +489,41 @@ export function ImageAnalysis({
                   {viewMode === 'annotated' && annotatedUrl ? (
                     <img
                       src={annotatedUrl}
-                      alt="Annotated detection output"
+                      alt={`Annotated detections for ${activeResult.image_filename} showing ${activeResult.detection_summary?.total_objects || 0} detected objects`}
                       className="max-h-[420px] w-full object-contain"
                     />
                   ) : viewMode === 'overlay' && originalUrl ? (
                     <InteractiveBoxViewer
                       imageUrl={originalUrl}
+                      filename={activeResult.image_filename}
                       detections={activeResult.detections}
                       metrics={activeResult.visual_metrics}
                     />
                   ) : (
                     <img
                       src={originalUrl}
-                      alt="Original uploaded frame"
+                      alt={`Original uploaded frame ${activeResult.image_filename}`}
                       className="max-h-[420px] w-full object-contain"
                     />
                   )}
                 </div>
 
-                {/* Important Honesty Banner: Detections vs Estimated Assessment */}
-                <div className="mt-4 flex items-start gap-2.5 rounded-lg border border-cyan-400/25 bg-cyan-400/5 p-3 text-xs text-slate-300">
-                  <Info className="mt-0.5 h-4 w-4 shrink-0 text-cyan-300" />
-                  <div>
-                    <span className="font-semibold text-cyan-300">
-                      Actual Model Detections ({activeResult.detection_summary?.model_name}) vs. Estimated Assessment:{' '}
-                    </span>
-                    {activeResult.detection_summary?.note}
-                  </div>
-                </div>
+                <AlertBanner variant="info" className="mt-4">
+                  <span className="font-semibold text-cyan-200">
+                    Actual Model Detections ({activeResult.detection_summary?.model_name}) vs. Estimated Assessment:{' '}
+                  </span>
+                  {activeResult.detection_summary?.note}
+                </AlertBanner>
               </div>
 
               {/* Detection Summary + Agent Highlights */}
               <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
-                {/* Actual Detections List */}
                 <div className="rounded-xl border border-[#24324A] bg-[#151F30] p-5">
                   <div className="flex items-center justify-between">
                     <h3 className="text-sm font-semibold text-white">
                       Detected Objects ({activeResult.detection_summary?.total_objects || 0})
                     </h3>
-                    <span className="font-mono text-[11px] text-slate-400">
+                    <span className="font-mono text-[11px] text-slate-300">
                       {activeResult.detection_summary?.detector_backend} ·{' '}
                       {activeResult.detection_summary?.inference_ms} ms
                     </span>
@@ -527,25 +540,24 @@ export function ImageAnalysis({
                             <span className="font-semibold capitalize text-white">
                               {det.class_name.replace('_', ' ')}
                             </span>
-                            <div className="font-mono text-[10px] text-slate-400">
+                            <div className="font-mono text-[10px] text-slate-300">
                               [{Math.round(det.bbox.x1)}, {Math.round(det.bbox.y1)},{' '}
                               {Math.round(det.bbox.x2)}, {Math.round(det.bbox.y2)}]
                             </div>
                           </div>
-                          <span className="rounded bg-cyan-400/10 px-2 py-0.5 font-mono font-semibold text-cyan-300">
+                          <span className="rounded bg-cyan-400/10 px-2 py-0.5 font-mono font-semibold text-cyan-200">
                             {(det.confidence * 100).toFixed(1)}%
                           </span>
                         </div>
                       ))}
                     </div>
                   ) : (
-                    <div className="mt-3 rounded-lg border border-[#24324A] bg-[#0B1220]/60 p-4 text-xs text-slate-400">
+                    <div className="mt-3 rounded-lg border border-[#24324A] bg-[#0B1220]/60 p-4 text-xs text-slate-300">
                       No objects exceeded the {(confThreshold * 100).toFixed(0)}% confidence threshold.
                     </div>
                   )}
                 </div>
 
-                {/* Estimated Damage & Priority Summary */}
                 <div className="rounded-xl border border-[#24324A] bg-[#151F30] p-5">
                   <div className="flex items-center justify-between">
                     <h3 className="text-sm font-semibold text-white">Agent Assessment Summary</h3>
@@ -554,30 +566,30 @@ export function ImageAnalysis({
 
                   <div className="mt-3 space-y-3">
                     <div className="flex items-center justify-between rounded-lg border border-[#24324A] bg-[#0B1220]/70 p-3">
-                      <span className="text-xs text-slate-400">Estimated Damage</span>
+                      <span className="text-xs text-slate-300">Estimated Damage</span>
                       <DamageBadge
                         level={activeResult.pipeline?.damage_assessment_agent?.damage_level}
                       />
                     </div>
                     <div className="flex items-center justify-between rounded-lg border border-[#24324A] bg-[#0B1220]/70 p-3">
-                      <span className="text-xs text-slate-400">Risk Priority</span>
+                      <span className="text-xs text-slate-300">Risk Priority</span>
                       <PriorityBadge
                         level={activeResult.pipeline?.risk_prioritisation_agent?.priority_level}
                       />
                     </div>
-                    <p className="text-xs leading-relaxed text-slate-300">
+                    <p className="text-xs leading-relaxed text-slate-200">
                       {activeResult.pipeline?.damage_assessment_agent?.reasoning}
                     </p>
 
                     {activeResult.coordinates ? (
-                      <div className="flex items-center gap-2 text-xs text-emerald-300">
-                        <MapPin className="h-3.5 w-3.5" />
+                      <div className="flex items-center gap-2 text-xs text-emerald-200">
+                        <MapPin className="h-3.5 w-3.5" aria-hidden="true" />
                         <span className="font-mono">
                           {activeResult.coordinates.latitude}, {activeResult.coordinates.longitude}
                         </span>
                       </div>
                     ) : (
-                      <div className="text-xs text-slate-400">
+                      <div className="text-xs text-slate-300">
                         Unlocated frame — add coordinates to plot on Disaster Map.
                       </div>
                     )}
@@ -586,7 +598,7 @@ export function ImageAnalysis({
                       <button
                         type="button"
                         onClick={() => onNavigate('ai-intelligence')}
-                        className="flex-1 rounded-lg border border-cyan-400/40 bg-cyan-400/10 py-2 text-xs font-semibold text-cyan-300 hover:bg-cyan-400/20"
+                        className="flex-1 rounded-lg border border-cyan-400/40 bg-cyan-400/10 py-2 text-xs font-semibold text-cyan-200 hover:bg-cyan-400/20"
                       >
                         Inspect 5 Agents
                       </button>
@@ -604,22 +616,22 @@ export function ImageAnalysis({
             </>
           ) : (
             <div className="flex h-full min-h-[420px] flex-col items-center justify-center rounded-xl border border-dashed border-[#24324A] bg-[#151F30]/60 p-8 text-center">
-              <ScanSearch className="h-12 w-12 text-slate-500" />
-              <h3 className="mt-4 text-base font-semibold text-white">No Live Analysis Run Yet</h3>
-              <p className="mt-1.5 max-w-md text-xs leading-relaxed text-slate-400">
+              <ScanSearch className="h-12 w-12 text-slate-400" aria-hidden="true" />
+              <h2 className="mt-4 text-base font-semibold text-white">No Live Analysis Run Yet</h2>
+              <p className="mt-1.5 max-w-md text-xs leading-relaxed text-slate-300">
                 Upload a JPG, JPEG, or PNG image on the left — or click{' '}
                 <strong className="text-cyan-300">Test with Sample UAV Image</strong> — to execute real
                 object detection, bounding-box annotation, and the 5-agent disaster reasoning pipeline.
               </p>
             </div>
           )}
-        </div>
+        </section>
       </div>
     </div>
   );
 }
 
-function InteractiveBoxViewer({ imageUrl, detections, metrics }) {
+function InteractiveBoxViewer({ imageUrl, filename, detections, metrics }) {
   const width = metrics?.width || 960;
   const height = metrics?.height || 540;
 
@@ -627,10 +639,11 @@ function InteractiveBoxViewer({ imageUrl, detections, metrics }) {
     <div className="relative mx-auto w-full max-w-full">
       <img
         src={imageUrl}
-        alt="Interactive detection overlay"
+        alt={`Interactive detection overlay for ${filename || 'uploaded frame'}`}
         className="block max-h-[420px] w-full object-contain"
       />
       <svg
+        aria-hidden="true"
         viewBox={`0 0 ${width} ${height}`}
         preserveAspectRatio="xMidYMid meet"
         className="pointer-events-none absolute inset-0 h-full w-full"

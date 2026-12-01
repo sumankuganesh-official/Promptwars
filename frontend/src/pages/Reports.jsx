@@ -7,7 +7,6 @@ import {
   Image as ImageIcon,
   Check,
   AlertTriangle,
-  AlertCircle,
 } from 'lucide-react';
 import { api, downloadFileFromUrl, resolveAssetUrl } from '../services/api';
 import {
@@ -17,8 +16,10 @@ import {
   LiveBadge,
   PriorityBadge,
 } from '../components/Badges';
+import { AlertBanner } from '../components/AlertBanner';
+import { formatCoords, formatDateTime } from '../utils/formatters';
 
-export function Reports({ reports, selectedReport, onSelectReport }) {
+export function Reports({ reports = [], selectedReport, onSelectReport }) {
   const [copiedId, setCopiedId] = useState(null);
   const [exportError, setExportError] = useState(null);
 
@@ -102,7 +103,7 @@ export function Reports({ reports, selectedReport, onSelectReport }) {
       <div className="flex flex-col justify-between gap-4 rounded-xl border border-[#24324A] bg-[#151F30] p-5 lg:flex-row lg:items-center">
         <div>
           <h1 className="text-xl font-bold text-white">Structured Reports &amp; Exports</h1>
-          <p className="mt-1 text-xs text-slate-400">
+          <p className="mt-1 text-xs text-slate-300">
             Export detection records, coordinates (when available), damage estimates, and agent
             recommendations as CSV, RFC 7946 GeoJSON, annotated imagery, or assessment briefs.
           </p>
@@ -112,39 +113,33 @@ export function Reports({ reports, selectedReport, onSelectReport }) {
           <button
             type="button"
             onClick={() => handleDownload(api.getCsvExportUrl(), 'floodguard_all_reports.csv')}
-            className="inline-flex items-center gap-2 rounded-lg border border-cyan-400/40 bg-cyan-400/10 px-3.5 py-2 text-xs font-semibold text-cyan-300 hover:bg-cyan-400/20"
+            className="inline-flex items-center gap-2 rounded-lg border border-cyan-400/40 bg-cyan-400/10 px-3.5 py-2 text-xs font-semibold text-cyan-200 hover:bg-cyan-400/20"
           >
-            <FileSpreadsheet className="h-4 w-4" />
+            <FileSpreadsheet className="h-4 w-4" aria-hidden="true" />
             Export All CSV
           </button>
           <button
             type="button"
             onClick={() => handleDownload(api.getGeoJsonExportUrl(), 'floodguard_all_geo.geojson')}
-            className="inline-flex items-center gap-2 rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-3.5 py-2 text-xs font-semibold text-emerald-300 hover:bg-emerald-500/20"
+            className="inline-flex items-center gap-2 rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-3.5 py-2 text-xs font-semibold text-emerald-200 hover:bg-emerald-500/20"
           >
-            <FileJson className="h-4 w-4" />
+            <FileJson className="h-4 w-4" aria-hidden="true" />
             Export All GeoJSON
           </button>
         </div>
       </div>
 
-      {exportError && (
-        <div className="flex items-center gap-2 rounded-lg border border-red-500/40 bg-red-500/10 p-3 text-xs text-red-200">
-          <AlertCircle className="h-4 w-4 shrink-0 text-red-400" />
-          <span>{exportError}</span>
-        </div>
-      )}
+      <AlertBanner variant="error" message={exportError} />
 
       {/* Reports Table + Detail Inspector */}
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
-        {/* Left List */}
-        <div className="rounded-xl border border-[#24324A] bg-[#151F30] p-4 xl:col-span-5">
-          <div className="mb-3 text-xs font-semibold uppercase tracking-wider text-slate-400">
+        <section aria-label="Assessment records list" className="rounded-xl border border-[#24324A] bg-[#151F30] p-4 xl:col-span-5">
+          <h2 className="mb-3 text-xs font-semibold uppercase tracking-wider text-slate-300">
             Assessment Records ({reports.length})
-          </div>
+          </h2>
           <div className="max-h-[560px] space-y-2.5 overflow-y-auto pr-1">
             {reports.length === 0 ? (
-              <div className="rounded-lg border border-[#24324A] bg-[#0B1220]/60 p-6 text-center text-xs text-slate-400">
+              <div className="rounded-lg border border-[#24324A] bg-[#0B1220]/60 p-6 text-center text-xs text-slate-300">
                 No assessment records visible. Upload an image or enable Demonstration Data in Settings.
               </div>
             ) : (
@@ -154,6 +149,7 @@ export function Reports({ reports, selectedReport, onSelectReport }) {
                   <button
                     key={r.analysis_id}
                     type="button"
+                    aria-pressed={isSelected}
                     onClick={() => onSelectReport(r.analysis_id)}
                     className={`w-full rounded-lg border p-3.5 text-left transition ${
                       isSelected
@@ -172,30 +168,29 @@ export function Reports({ reports, selectedReport, onSelectReport }) {
                         level={r.pipeline?.risk_prioritisation_agent?.priority_level}
                       />
                     </div>
-                    <div className="mt-1.5 truncate text-xs text-slate-300">
+                    <div className="mt-1.5 truncate text-xs text-slate-200">
                       {r.pipeline?.geospatial_agent?.affected_zone_name}
                     </div>
-                    <div className="mt-1.5 flex items-center justify-between text-[11px] text-slate-400">
+                    <div className="mt-1.5 flex items-center justify-between text-[11px] text-slate-300">
                       <span>{r.detection_summary?.total_objects || 0} object(s)</span>
-                      <span>{new Date(r.timestamp).toLocaleString()}</span>
+                      <span>{formatDateTime(r.timestamp)}</span>
                     </div>
                   </button>
                 );
               })
             )}
           </div>
-        </div>
+        </section>
 
-        {/* Right Detail */}
-        <div className="rounded-xl border border-[#24324A] bg-[#151F30] p-5 xl:col-span-7">
+        <section aria-label="Selected report details" className="rounded-xl border border-[#24324A] bg-[#151F30] p-5 xl:col-span-7">
           {active ? (
             <div className="space-y-5">
               <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#24324A] pb-4">
                 <div>
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="font-mono text-base font-bold text-white">
+                    <h2 className="font-mono text-base font-bold text-white">
                       {active.analysis_id}
-                    </span>
+                    </h2>
                     {active.is_demo_data ? <DemoBadge /> : <LiveBadge />}
                     <DamageBadge
                       level={active.pipeline?.damage_assessment_agent?.damage_level}
@@ -204,8 +199,8 @@ export function Reports({ reports, selectedReport, onSelectReport }) {
                       level={active.pipeline?.risk_prioritisation_agent?.priority_level}
                     />
                   </div>
-                  <div className="mt-1 text-xs text-slate-400">
-                    {active.image_filename} · {new Date(active.timestamp).toLocaleString()}
+                  <div className="mt-1 text-xs text-slate-300">
+                    {active.image_filename} · {formatDateTime(active.timestamp)}
                   </div>
                 </div>
 
@@ -220,7 +215,7 @@ export function Reports({ reports, selectedReport, onSelectReport }) {
                     }
                     className="inline-flex items-center gap-1.5 rounded-lg border border-[#24324A] bg-[#0B1220] px-3 py-1.5 text-xs font-medium text-slate-200 hover:border-cyan-400/40"
                   >
-                    <Download className="h-3.5 w-3.5 text-cyan-300" />
+                    <Download className="h-3.5 w-3.5 text-cyan-300" aria-hidden="true" />
                     CSV
                   </button>
                   <button
@@ -233,7 +228,7 @@ export function Reports({ reports, selectedReport, onSelectReport }) {
                     }
                     className="inline-flex items-center gap-1.5 rounded-lg border border-[#24324A] bg-[#0B1220] px-3 py-1.5 text-xs font-medium text-slate-200 hover:border-emerald-400/40"
                   >
-                    <FileJson className="h-3.5 w-3.5 text-emerald-300" />
+                    <FileJson className="h-3.5 w-3.5 text-emerald-300" aria-hidden="true" />
                     GeoJSON
                   </button>
                   {active.annotated_image_url && (
@@ -247,7 +242,7 @@ export function Reports({ reports, selectedReport, onSelectReport }) {
                       }
                       className="inline-flex items-center gap-1.5 rounded-lg border border-[#24324A] bg-[#0B1220] px-3 py-1.5 text-xs font-medium text-slate-200 hover:border-cyan-400/40"
                     >
-                      <ImageIcon className="h-3.5 w-3.5 text-amber-300" />
+                      <ImageIcon className="h-3.5 w-3.5 text-amber-300" aria-hidden="true" />
                       Image
                     </button>
                   )}
@@ -256,7 +251,7 @@ export function Reports({ reports, selectedReport, onSelectReport }) {
                     onClick={() => downloadSummaryTxt(active)}
                     className="inline-flex items-center gap-1.5 rounded-lg border border-[#24324A] bg-[#0B1220] px-3 py-1.5 text-xs font-medium text-slate-200 hover:border-cyan-400/40"
                   >
-                    <FileText className="h-3.5 w-3.5 text-cyan-300" />
+                    <FileText className="h-3.5 w-3.5 text-cyan-300" aria-hidden="true" />
                     Summary
                   </button>
                   <button
@@ -265,7 +260,7 @@ export function Reports({ reports, selectedReport, onSelectReport }) {
                     className="inline-flex items-center gap-1.5 rounded-lg border border-[#24324A] bg-[#0B1220] px-3 py-1.5 text-xs font-medium text-slate-200 hover:border-cyan-400/40"
                   >
                     {copiedId === active.analysis_id ? (
-                      <Check className="h-3.5 w-3.5 text-emerald-400" />
+                      <Check className="h-3.5 w-3.5 text-emerald-400" aria-hidden="true" />
                     ) : null}
                     {copiedId === active.analysis_id ? 'Copied' : 'Copy Brief'}
                   </button>
@@ -275,16 +270,16 @@ export function Reports({ reports, selectedReport, onSelectReport }) {
               {/* Coordinates check */}
               <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#24324A] bg-[#0B1220]/70 p-3 text-xs">
                 <div className="flex items-center gap-2">
-                  <span className="text-slate-400">Georeference:</span>
+                  <span className="text-slate-300">Georeference:</span>
                   <CoordSourceBadge source={active.coordinates?.source || 'none'} />
                 </div>
                 {active.coordinates ? (
                   <span className="font-mono text-slate-200">
-                    {active.coordinates.latitude}, {active.coordinates.longitude}
+                    {formatCoords(active.coordinates)}
                   </span>
                 ) : (
-                  <span className="flex items-center gap-1 text-amber-300">
-                    <AlertTriangle className="h-3.5 w-3.5" />
+                  <span className="flex items-center gap-1 text-amber-200">
+                    <AlertTriangle className="h-3.5 w-3.5" aria-hidden="true" />
                     Excluded from GeoJSON Point features (no coordinates)
                   </span>
                 )}
@@ -292,17 +287,20 @@ export function Reports({ reports, selectedReport, onSelectReport }) {
 
               {/* Detections Table */}
               <div>
-                <h3 className="mb-2 text-xs font-semibold uppercase tracking-wider text-slate-400">
+                <h3 className="mb-2 text-xs font-semibold uppercase tracking-wider text-slate-300">
                   Detected Objects ({active.detections?.length || 0})
                 </h3>
                 <div className="overflow-x-auto rounded-lg border border-[#24324A]">
                   <table className="w-full text-left text-xs">
-                    <thead className="bg-[#0B1220] text-slate-400">
+                    <caption className="sr-only">
+                      Detected objects for report {active.analysis_id}
+                    </caption>
+                    <thead className="bg-[#0B1220] text-slate-300">
                       <tr>
-                        <th className="px-3 py-2">Class</th>
-                        <th className="px-3 py-2">Confidence</th>
-                        <th className="px-3 py-2">Bounding Box [x1, y1, x2, y2]</th>
-                        <th className="px-3 py-2">Source</th>
+                        <th scope="col" className="px-3 py-2">Class</th>
+                        <th scope="col" className="px-3 py-2">Confidence</th>
+                        <th scope="col" className="px-3 py-2">Bounding Box [x1, y1, x2, y2]</th>
+                        <th scope="col" className="px-3 py-2">Source</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-[#24324A] bg-[#0B1220]/40 text-slate-200">
@@ -313,16 +311,16 @@ export function Reports({ reports, selectedReport, onSelectReport }) {
                             <td className="px-3 py-2 font-mono text-cyan-300">
                               {(d.confidence * 100).toFixed(1)}%
                             </td>
-                            <td className="px-3 py-2 font-mono text-slate-400">
+                            <td className="px-3 py-2 font-mono text-slate-300">
                               [{Math.round(d.bbox.x1)}, {Math.round(d.bbox.y1)},{' '}
                               {Math.round(d.bbox.x2)}, {Math.round(d.bbox.y2)}]
                             </td>
-                            <td className="px-3 py-2 font-mono text-slate-400">{d.source}</td>
+                            <td className="px-3 py-2 font-mono text-slate-300">{d.source}</td>
                           </tr>
                         ))
                       ) : (
                         <tr>
-                          <td colSpan={4} className="px-3 py-4 text-center text-slate-500">
+                          <td colSpan={4} className="px-3 py-4 text-center text-slate-300">
                             No detected objects recorded for this report.
                           </td>
                         </tr>
@@ -334,11 +332,11 @@ export function Reports({ reports, selectedReport, onSelectReport }) {
 
               {/* Assessment & Recommendations */}
               <div className="rounded-lg border border-[#24324A] bg-[#0B1220]/70 p-4 text-xs">
-                <div className="font-semibold text-white">Assessment &amp; Recommendations</div>
-                <p className="mt-1.5 text-slate-300">
+                <h3 className="font-semibold text-white">Assessment &amp; Recommendations</h3>
+                <p className="mt-1.5 text-slate-200">
                   {active.pipeline?.damage_assessment_agent?.reasoning}
                 </p>
-                <ul className="mt-2.5 space-y-1 text-slate-300">
+                <ul className="mt-2.5 space-y-1 text-slate-200">
                   {active.pipeline?.response_planning_agent?.recommended_first_actions?.map(
                     (rec, i) => (
                       <li key={i}>• {rec}</li>
@@ -348,9 +346,9 @@ export function Reports({ reports, selectedReport, onSelectReport }) {
               </div>
             </div>
           ) : (
-            <div className="p-8 text-center text-sm text-slate-400">No reports available.</div>
+            <div className="p-8 text-center text-sm text-slate-300">No reports available.</div>
           )}
-        </div>
+        </section>
       </div>
     </div>
   );

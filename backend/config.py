@@ -48,6 +48,7 @@ class Settings:
     detection_confidence: float = float(os.getenv("DETECTION_CONFIDENCE", "0.25"))
     max_upload_mb: int = int(os.getenv("MAX_UPLOAD_MB", "15"))
     max_stored_uploads: int = int(os.getenv("MAX_STORED_UPLOADS", "100"))
+    rate_limit_per_minute: int = int(os.getenv("RATE_LIMIT_PER_MINUTE", "60"))
 
     @property
     def gemini_configured(self) -> bool:
