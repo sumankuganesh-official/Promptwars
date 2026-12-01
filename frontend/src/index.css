@@ -1,0 +1,72 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html,
+  body {
+    background-color: #0B1220;
+    color: #E2E8F0;
+    font-family: 'Inter', system-ui, -apple-system, sans-serif;
+  }
+
+  ::-webkit-scrollbar {
+    width: 7px;
+    height: 7px;
+  }
+
+  ::-webkit-scrollbar-track {
+    background: #0B1220;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    background: #24324A;
+    border-radius: 9999px;
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    background: #334666;
+  }
+}
+
+/* Dark theme adjustments for Leaflet controls & popups */
+.leaflet-container {
+  background: #0B1220;
+  font-family: 'Inter', system-ui, sans-serif;
+}
+
+.leaflet-popup-content-wrapper,
+.leaflet-popup-tip {
+  background: #151F30 !important;
+  color: #E2E8F0 !important;
+  border: 1px solid #24324A;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+}
+
+.leaflet-popup-close-button {
+  color: #94A3B8 !important;
+}
+
+.leaflet-control-zoom a {
+  background-color: #151F30 !important;
+  color: #E2E8F0 !important;
+  border-color: #24324A !important;
+}
+
+.leaflet-control-zoom a:hover {
+  background-color: #1B283D !important;
+  color: #22D3EE !important;
+}
+
+@keyframes subtlePulse {
+  0%, 100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.45;
+  }
+}
+
+.pulse-dot {
+  animation: subtlePulse 2.2s ease-in-out infinite;
+}

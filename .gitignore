@@ -1,0 +1,16 @@
+# Python
+backend/.venv/
+__pycache__/
+*.pyc
+backend/.env
+backend/uploads/*.jpg
+backend/uploads/*.jpeg
+backend/uploads/*.png
+backend/uploads/annotated/
+backend/data/reports_store.json
+*.pt
+
+# Node / Frontend
+frontend/node_modules/
+frontend/dist/
+frontend/.env
