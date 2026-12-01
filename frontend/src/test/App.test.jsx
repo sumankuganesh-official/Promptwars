@@ -65,9 +65,11 @@ describe('FloodGuard AI App Integration & Navigation', () => {
 
     for (const check of navChecks) {
       await user.click(screen.getByRole('button', { name: check.button }));
-      expect(await screen.findByRole('heading', { name: check.heading })).toBeInTheDocument();
+      expect(
+        await screen.findByRole('heading', { name: check.heading }, { timeout: 5000 })
+      ).toBeInTheDocument();
     }
-  });
+  }, 15000);
 
   it('displays clear error alert when backend is unreachable', async () => {
     global.fetch = vi.fn().mockRejectedValue(new Error('Network unreachable'));

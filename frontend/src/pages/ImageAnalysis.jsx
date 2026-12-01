@@ -221,10 +221,20 @@ export function ImageAnalysis({
           <div className="rounded-xl border border-[#24324A] bg-[#151F30] p-5">
             <h2 className="mb-3 text-sm font-semibold text-white">1. Select Disaster Imagery</h2>
 
-            <div
-              role="button"
-              tabIndex={0}
-              aria-label="Upload disaster image. Drag and drop or press Enter to choose a JPG, JPEG, or PNG file"
+            <input
+              id="disaster-image-input"
+              ref={fileInputRef}
+              type="file"
+              accept=".jpg,.jpeg,.png,image/jpeg,image/png"
+              aria-label="Choose JPG, JPEG, or PNG image file"
+              tabIndex={-1}
+              className="sr-only"
+              onChange={(e) => handleFileChosen(e.target.files?.[0])}
+            />
+
+            <button
+              type="button"
+              aria-label="Upload disaster image. Drag and drop or activate to choose a JPG, JPEG, or PNG file"
               onDragOver={(e) => {
                 e.preventDefault();
                 setIsDragging(true);
@@ -232,27 +242,12 @@ export function ImageAnalysis({
               onDragLeave={() => setIsDragging(false)}
               onDrop={handleDrop}
               onClick={() => fileInputRef.current?.click()}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' || e.key === ' ') {
-                  e.preventDefault();
-                  fileInputRef.current?.click();
-                }
-              }}
-              className={`cursor-pointer rounded-xl border-2 border-dashed p-6 text-center transition ${
+              className={`w-full cursor-pointer rounded-xl border-2 border-dashed p-6 text-center transition ${
                 isDragging
                   ? 'border-cyan-400 bg-cyan-400/10'
                   : 'border-[#334666] bg-[#0B1220]/60 hover:border-cyan-400/60'
               }`}
             >
-              <input
-                id="disaster-image-input"
-                ref={fileInputRef}
-                type="file"
-                accept=".jpg,.jpeg,.png,image/jpeg,image/png"
-                aria-label="Choose JPG, JPEG, or PNG image file"
-                className="hidden"
-                onChange={(e) => handleFileChosen(e.target.files?.[0])}
-              />
               <UploadCloud className="mx-auto h-10 w-10 text-cyan-400" aria-hidden="true" />
               <div className="mt-3 text-sm font-semibold text-white">
                 {selectedFile ? selectedFile.name : 'Drag & drop image or click to browse'}
@@ -260,7 +255,7 @@ export function ImageAnalysis({
               <div className="mt-1 text-xs text-slate-300">
                 Supports JPG, JPEG, PNG up to 15 MB · EXIF GPS auto-extracted when present
               </div>
-            </div>
+            </button>
 
             {previewUrl && (
               <div className="mt-4 overflow-hidden rounded-lg border border-[#24324A] bg-[#0B1220]">

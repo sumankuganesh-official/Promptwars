@@ -24,7 +24,7 @@ describe('Individual Page Behaviour & Validation', () => {
   });
 
   it('ImageAnalysis validates invalid file types and coordinate bounds, then uploads valid image', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ applyAccept: false });
     const onComplete = vi.fn();
     const onNavigate = vi.fn();
 
@@ -44,7 +44,7 @@ describe('Individual Page Behaviour & Validation', () => {
 
     const fileInput = container.querySelector('#disaster-image-input');
     const badFile = new File(['bad'], 'notes.txt', { type: 'text/plain' });
-    await user.upload(fileInput, badFile, { applyAccept: false });
+    await user.upload(fileInput, badFile);
     expect(await screen.findByRole('alert')).toHaveTextContent(/Unsupported file type/i);
 
     const goodFile = new File([new Uint8Array([137, 80, 78, 71])], 'uav.png', { type: 'image/png' });
