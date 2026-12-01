@@ -197,16 +197,18 @@ class AgentRunRequest(BaseModel):
     coordinates: Optional[Coordinates] = None
     context_notes: Optional[str] = None
     ai_mode: Optional[Literal["auto", "gemini", "fallback"]] = "auto"
-    affected_population_estimate: Optional[int] = None
+    affected_population_estimate: Optional[int] = Field(default=None, ge=0, le=10_000_000)
 
 
 class HealthResponse(BaseModel):
     status: str
     app_name: str
     version: str
+    app_env: str = "development"
     yolo_available: bool
     yolo_model: str
     detector_mode: str
+    detector_note: Optional[str] = None
     gemini_configured: bool
     gemini_model: str
     ai_mode: str

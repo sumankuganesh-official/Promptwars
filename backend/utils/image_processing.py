@@ -1,19 +1,19 @@
 from __future__ import annotations
 
+import io
 from pathlib import Path
 from typing import List, Optional, Tuple
 import uuid
 
 import cv2
 import numpy as np
-from PIL import ExifTags, Image
+from PIL import ExifTags, Image, UnidentifiedImageError
 
 from models.schemas import Coordinates, DetectedObject, VisualMetrics
 
 
-CATEGORY_COLORS_BGR = {
-    "person": (34, 211, 238),      # Cyan (#22D3EE) in BGR -> (238, 211, 34) wait: BGR!
-}
+ALLOWED_EXTENSIONS = {".jpg", ".jpeg", ".png"}
+ALLOWED_PIL_FORMATS = {"JPEG", "PNG"}
 
 # BGR tuples for OpenCV rendering
 COLOR_MAP_BGR = {
@@ -24,6 +24,28 @@ COLOR_MAP_BGR = {
     "structure": (246, 130, 59),   # Blue #3B82F6
     "general": (203, 213, 225),    # Slate
 }
+
+
+def validate_image_bytes(content: bytes, original_filename: str) -> str:
+    """Validate extension, non-empty payload, and genuine JPEG/PNG image encoding."""
+    ext = Path(original_filename).suffix.lower()
+    if ext not in ALLOWED_EXTENSIONS:
+        raise ValueError("Unsupported file format. Only JPG, JPEG, and PNG images are accepted.")
+    if not content:
+        raise ValueError("Uploaded file is empty.")
+
+    try:
+        with Image.open(io.BytesIO(content)) as img:
+            fmt = (img.format or "").upper()
+            if fmt not in ALLOWED_PIL_FORMATS:
+                raise ValueError(f"Unsupported image content format '{fmt or 'unknown'}'. Expected JPEG or PNG.")
+            img.verify()
+    except ValueError:
+        raise
+    except (UnidentifiedImageError, OSError, Exception) as exc:
+        raise ValueError("Corrupted or invalid image file; unable to decode image bytes.") from exc
+
+    return ext
 
 
 def _rational_to_float(value) -> float:
@@ -54,7 +76,7 @@ def extract_exif_gps(image_path: Path) -> Optional[Coordinates]:
                 return None
 
             gps_ifd = None
-            for tag_id, value in exif_data.items():
+            for tag_id, _value in exif_data.items():
                 tag = ExifTags.TAGS.get(tag_id, tag_id)
                 if tag == "GPSInfo":
                     gps_ifd = exif_data.get_ifd(tag_id)
@@ -89,23 +111,29 @@ def extract_exif_gps(image_path: Path) -> Optional[Coordinates]:
 
 
 def compute_visual_metrics(image_path: Path, has_exif_gps: bool = False) -> VisualMetrics:
-    """Compute objective OpenCV visual telemetry from an uploaded image."""
+    """Compute objective OpenCV visual telemetry from an uploaded image (downsampled for large frames)."""
     bgr = cv2.imread(str(image_path))
     if bgr is None:
         raise ValueError("Unable to decode uploaded image via OpenCV.")
 
-    height, width = bgr.shape[:2]
-    gray = cv2.cvtColor(bgr, cv2.COLOR_BGR2GRAY)
-    hsv = cv2.cvtColor(bgr, cv2.COLOR_BGR2HSV)
+    orig_height, orig_width = bgr.shape[:2]
+
+    # Downsample working buffer for fast telemetry on high-res aerial/drone frames
+    work = bgr
+    if orig_width > 800:
+        scale = 800.0 / float(orig_width)
+        work = cv2.resize(bgr, (800, max(1, int(round(orig_height * scale)))), interpolation=cv2.INTER_AREA)
+
+    height, width = work.shape[:2]
+    gray = cv2.cvtColor(work, cv2.COLOR_BGR2GRAY)
+    hsv = cv2.cvtColor(work, cv2.COLOR_BGR2HSV)
 
     mean_brightness = float(np.mean(gray))
     contrast_std = float(np.std(gray))
 
-    # Canny edge density as proxy for structural texture / clutter
     edges = cv2.Canny(gray, 80, 180)
     edge_density = float(np.count_nonzero(edges)) / float(edges.size)
 
-    # HSV masks for clear/dark water and muddy/turbid floodwater
     h, s, v = cv2.split(hsv)
     clear_water_mask = (h >= 85) & (h <= 135) & (s >= 35) & (v >= 35) & (v <= 215)
     turbid_water_mask = (h >= 12) & (h <= 34) & (s >= 25) & (s <= 140) & (v >= 55) & (v <= 195)
@@ -117,8 +145,8 @@ def compute_visual_metrics(image_path: Path, has_exif_gps: bool = False) -> Visu
     vegetation_ratio = float(np.count_nonzero(vegetation_mask)) / total_px
 
     return VisualMetrics(
-        width=int(width),
-        height=int(height),
+        width=int(orig_width),
+        height=int(orig_height),
         mean_brightness=round(mean_brightness, 2),
         contrast_std=round(contrast_std, 2),
         water_hue_ratio=round(water_hue_ratio, 4),
@@ -169,21 +197,37 @@ def draw_detections(
             cv2.LINE_AA,
         )
 
-    # Subtle status watermark bar at bottom-left
     footer = f"FloodGuard AI | Detections: {len(detections)}"
     cv2.rectangle(img, (0, max(0, h - 28)), (min(w, 310), h), (11, 18, 32), -1)
     cv2.putText(img, footer, (10, max(18, h - 9)), font, 0.48, (238, 211, 34), 1, cv2.LINE_AA)
 
     output_path.parent.mkdir(parents=True, exist_ok=True)
-    cv2.imwrite(str(output_path), img)
+    if not cv2.imwrite(str(output_path), img):
+        raise ValueError("Failed to write annotated image output.")
     return output_path
 
 
 def save_upload_bytes(content: bytes, original_filename: str, upload_dir: Path) -> Tuple[str, Path]:
-    ext = Path(original_filename).suffix.lower()
-    if ext not in {".jpg", ".jpeg", ".png"}:
-        raise ValueError("Unsupported file format. Only JPG, JPEG, and PNG images are accepted.")
+    ext = validate_image_bytes(content, original_filename)
     unique_name = f"{uuid.uuid4().hex[:12]}{ext}"
     dest = upload_dir / unique_name
     dest.write_bytes(content)
     return unique_name, dest
+
+
+def cleanup_old_uploads(upload_dir: Path, annotated_dir: Path, max_files: int = 100) -> None:
+    """Prune oldest uploaded/annotated files beyond max_files to bound disk usage."""
+    if max_files <= 0:
+        return
+    for folder in (upload_dir, annotated_dir):
+        if not folder.exists():
+            continue
+        files = [p for p in folder.iterdir() if p.is_file()]
+        if len(files) <= max_files:
+            continue
+        files.sort(key=lambda p: p.stat().st_mtime, reverse=True)
+        for old_file in files[max_files:]:
+            try:
+                old_file.unlink(missing_ok=True)
+            except OSError:
+                pass

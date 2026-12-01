@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import {
   CircleMarker,
   MapContainer,
@@ -9,11 +9,9 @@ import {
 import 'leaflet/dist/leaflet.css';
 import {
   AlertTriangle,
-  Building,
-  Layers,
   MapPin,
   Navigation,
-  Shield,
+  RefreshCw,
 } from 'lucide-react';
 import {
   CoordSourceBadge,
@@ -46,11 +44,18 @@ const ROAD_COLORS = {
   unknown: '#94A3B8',
 };
 
-export function DisasterMap({ reports, demoContext, settings, onSelectReport, onNavigate }) {
+const OSM_TILE_URL = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
+const OSM_ATTRIBUTION =
+  '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap</a> contributors';
+
+export function DisasterMap({ reports = [], demoContext, onSelectReport, onNavigate }) {
   const [showAffected, setShowAffected] = useState(true);
   const [showFacilities, setShowFacilities] = useState(true);
   const [showRoads, setShowRoads] = useState(true);
   const [focusedItem, setFocusedItem] = useState(null);
+  const [tileErrorCount, setTileErrorCount] = useState(0);
+  const [hasLoadedTile, setHasLoadedTile] = useState(false);
+  const [tileRetryKey, setTileRetryKey] = useState(0);
 
   const georeferencedReports = useMemo(
     () => reports.filter((r) => r.coordinates && r.coordinates.latitude != null),
@@ -73,15 +78,30 @@ export function DisasterMap({ reports, demoContext, settings, onSelectReport, on
     return [12.987, 80.232];
   }, [georeferencedReports]);
 
-  const tileUrl =
-    settings.mapStyle === 'osm'
-      ? 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png'
-      : 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png';
+  const handleTileLoad = useCallback(() => {
+    setHasLoadedTile(true);
+    setTileErrorCount(0);
+  }, []);
 
-  const tileAttribution =
-    settings.mapStyle === 'osm'
-      ? '&copy; OpenStreetMap contributors'
-      : '&copy; OpenStreetMap contributors &copy; CARTO';
+  const handleTileError = useCallback(() => {
+    setTileErrorCount((prev) => prev + 1);
+  }, []);
+
+  const handleRetryTiles = useCallback(() => {
+    setTileErrorCount(0);
+    setHasLoadedTile(false);
+    setTileRetryKey((prev) => prev + 1);
+  }, []);
+
+  const tileEventHandlers = useMemo(
+    () => ({
+      tileload: handleTileLoad,
+      tileerror: handleTileError,
+    }),
+    [handleTileLoad, handleTileError]
+  );
+
+  const showTileWarning = tileErrorCount >= 3 && !hasLoadedTile;
 
   return (
     <div className="space-y-5">
@@ -123,14 +143,40 @@ export function DisasterMap({ reports, demoContext, settings, onSelectReport, on
       {/* Main Map + Side Inspector */}
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
         <div className="overflow-hidden rounded-xl border border-[#24324A] bg-[#151F30] xl:col-span-8">
-          <div className="h-[520px] w-full">
+          {showTileWarning && (
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-amber-500/30 bg-amber-500/10 px-4 py-2.5 text-xs text-amber-200">
+              <div className="flex items-center gap-2">
+                <AlertTriangle className="h-4 w-4 shrink-0 text-amber-400" />
+                <span>
+                  OpenStreetMap base tiles could not be loaded (check internet access or tile server
+                  availability). Disaster markers, facilities, and road corridors remain active.
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={handleRetryTiles}
+                className="inline-flex items-center gap-1.5 rounded-md border border-amber-400/40 bg-amber-500/20 px-2.5 py-1 text-[11px] font-semibold text-amber-100 transition hover:bg-amber-500/30"
+              >
+                <RefreshCw className="h-3 w-3" />
+                Retry Tiles
+              </button>
+            </div>
+          )}
+
+          <div className="relative h-[520px] w-full">
             <MapContainer
               center={mapCenter}
               zoom={13}
               scrollWheelZoom={true}
               className="h-full w-full"
             >
-              <TileLayer attribution={tileAttribution} url={tileUrl} />
+              <TileLayer
+                key={tileRetryKey}
+                attribution={OSM_ATTRIBUTION}
+                url={OSM_TILE_URL}
+                maxZoom={19}
+                eventHandlers={tileEventHandlers}
+              />
 
               {/* Roads */}
               {showRoads &&
@@ -292,8 +338,8 @@ export function DisasterMap({ reports, demoContext, settings, onSelectReport, on
                 </p>
                 <button
                   onClick={() => {
-                    onSelectReport(focusedItem.data.analysis_id);
-                    onNavigate('ai-intelligence');
+                    onSelectReport?.(focusedItem.data.analysis_id);
+                    onNavigate?.('ai-intelligence');
                   }}
                   className="w-full rounded-lg border border-cyan-400/40 bg-cyan-400/10 py-2 text-xs font-semibold text-cyan-300 hover:bg-cyan-400/20"
                 >

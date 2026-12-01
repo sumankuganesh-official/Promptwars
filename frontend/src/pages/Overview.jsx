@@ -274,33 +274,40 @@ export function Overview({
             </button>
           </div>
           <div className="space-y-3">
-            {reports.slice(0, 4).map((r) => (
-              <button
-                key={r.analysis_id}
-                onClick={() => {
-                  onSelectReport(r.analysis_id);
-                  onNavigate('ai-intelligence');
-                }}
-                className="flex w-full items-start justify-between gap-3 rounded-lg border border-[#24324A] bg-[#0B1220]/70 p-3 text-left transition hover:border-cyan-400/40"
-              >
-                <div className="min-w-0">
-                  <div className="flex items-center gap-2">
-                    <span className="font-mono text-xs font-semibold text-white">
-                      {r.analysis_id}
-                    </span>
-                    {r.is_demo_data ? <DemoBadge /> : <LiveBadge />}
+            {reports.length > 0 ? (
+              reports.slice(0, 4).map((r) => (
+                <button
+                  key={r.analysis_id}
+                  type="button"
+                  onClick={() => {
+                    onSelectReport(r.analysis_id);
+                    onNavigate('ai-intelligence');
+                  }}
+                  className="flex w-full items-start justify-between gap-3 rounded-lg border border-[#24324A] bg-[#0B1220]/70 p-3 text-left transition hover:border-cyan-400/40"
+                >
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2">
+                      <span className="font-mono text-xs font-semibold text-white">
+                        {r.analysis_id}
+                      </span>
+                      {r.is_demo_data ? <DemoBadge /> : <LiveBadge />}
+                    </div>
+                    <div className="mt-1 truncate text-xs text-slate-400">
+                      {r.pipeline?.geospatial_agent?.affected_zone_name || r.image_filename}
+                    </div>
+                    <div className="mt-1 text-[11px] text-slate-500">
+                      {r.detection_summary?.total_objects || 0} object(s) ·{' '}
+                      {new Date(r.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                    </div>
                   </div>
-                  <div className="mt-1 truncate text-xs text-slate-400">
-                    {r.pipeline?.geospatial_agent?.affected_zone_name || r.image_filename}
-                  </div>
-                  <div className="mt-1 text-[11px] text-slate-500">
-                    {r.detection_summary?.total_objects || 0} object(s) ·{' '}
-                    {new Date(r.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                  </div>
-                </div>
-                <DamageBadge level={r.pipeline?.damage_assessment_agent?.damage_level} />
-              </button>
-            ))}
+                  <DamageBadge level={r.pipeline?.damage_assessment_agent?.damage_level} />
+                </button>
+              ))
+            ) : (
+              <div className="rounded-lg border border-[#24324A] bg-[#0B1220]/60 p-4 text-xs text-slate-400">
+                No analysis records visible. Upload an image or enable Demonstration Data in Settings.
+              </div>
+            )}
           </div>
         </div>
 
@@ -363,22 +370,28 @@ export function Overview({
             </button>
           </div>
           <div className="space-y-3">
-            {recentTraces.map((item) => (
-              <div
-                key={item.id}
-                className="rounded-lg border border-[#24324A] bg-[#0B1220]/70 p-3"
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-semibold text-cyan-300">{item.agentName}</span>
-                  <ModeBadge mode={item.mode} />
+            {recentTraces.length > 0 ? (
+              recentTraces.map((item) => (
+                <div
+                  key={item.id}
+                  className="rounded-lg border border-[#24324A] bg-[#0B1220]/70 p-3"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-semibold text-cyan-300">{item.agentName}</span>
+                    <ModeBadge mode={item.mode} />
+                  </div>
+                  <p className="mt-1.5 line-clamp-2 text-xs text-slate-300">{item.summary}</p>
+                  <div className="mt-1.5 flex items-center justify-between text-[11px] text-slate-500">
+                    <span className="font-mono">{item.analysisId}</span>
+                    <span>{item.duration} ms</span>
+                  </div>
                 </div>
-                <p className="mt-1.5 line-clamp-2 text-xs text-slate-300">{item.summary}</p>
-                <div className="mt-1.5 flex items-center justify-between text-[11px] text-slate-500">
-                  <span className="font-mono">{item.analysisId}</span>
-                  <span>{item.duration} ms</span>
-                </div>
+              ))
+            ) : (
+              <div className="rounded-lg border border-[#24324A] bg-[#0B1220]/60 p-4 text-xs text-slate-400">
+                No agent traces recorded yet.
               </div>
-            ))}
+            )}
           </div>
         </div>
       </div>

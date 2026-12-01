@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   UploadCloud,
   ScanSearch,
@@ -11,14 +11,17 @@ import {
   Sparkles,
   Loader2,
   Info,
+  X,
 } from 'lucide-react';
-import { api, resolveAssetUrl } from '../services/api';
+import { api, downloadFileFromUrl, resolveAssetUrl } from '../services/api';
 import {
   CoordSourceBadge,
   DamageBadge,
   ModeBadge,
   PriorityBadge,
 } from '../components/Badges';
+
+const MAX_FILE_BYTES = 15 * 1024 * 1024;
 
 export function ImageAnalysis({
   settings,
@@ -40,20 +43,56 @@ export function ImageAnalysis({
 
   const [processingStep, setProcessingStep] = useState(null);
   const [error, setError] = useState(null);
-  const [activeResult, setActiveResult] = useState(latestReport && !latestReport.is_demo_data ? latestReport : null);
+  const [activeResult, setActiveResult] = useState(
+    latestReport && !latestReport.is_demo_data ? latestReport : null
+  );
   const [viewMode, setViewMode] = useState('annotated'); // annotated | overlay | original
+
+  useEffect(() => {
+    setConfThreshold(settings.confidenceThreshold ?? 0.25);
+  }, [settings.confidenceThreshold]);
+
+  useEffect(() => {
+    return () => {
+      if (previewUrl) URL.revokeObjectURL(previewUrl);
+    };
+  }, [previewUrl]);
+
+  const handleClearFile = () => {
+    if (previewUrl) URL.revokeObjectURL(previewUrl);
+    setSelectedFile(null);
+    setPreviewUrl(null);
+    setError(null);
+    if (fileInputRef.current) fileInputRef.current.value = '';
+  };
 
   const handleFileChosen = (file) => {
     setError(null);
     if (!file) return;
-    const valid = ['image/jpeg', 'image/png', 'image/jpg'].includes(file.type) ||
+
+    const valid =
+      ['image/jpeg', 'image/png', 'image/jpg'].includes(file.type) ||
       /\.(jpe?g|png)$/i.test(file.name);
     if (!valid) {
       setError('Unsupported file type. Please select a JPG, JPEG, or PNG image.');
+      if (fileInputRef.current) fileInputRef.current.value = '';
       return;
     }
+    if (file.size === 0) {
+      setError('Selected file is empty (0 bytes).');
+      if (fileInputRef.current) fileInputRef.current.value = '';
+      return;
+    }
+    if (file.size > MAX_FILE_BYTES) {
+      setError('File exceeds the 15 MB upload limit. Please compress or resize the image.');
+      if (fileInputRef.current) fileInputRef.current.value = '';
+      return;
+    }
+
+    if (previewUrl) URL.revokeObjectURL(previewUrl);
     setSelectedFile(file);
     setPreviewUrl(URL.createObjectURL(file));
+    if (fileInputRef.current) fileInputRef.current.value = '';
   };
 
   const handleDrop = (e) => {
@@ -77,13 +116,20 @@ export function ImageAnalysis({
 
     if (coordMode === 'manual') {
       if (!latitude.trim() || !longitude.trim()) {
-        setError('Enter both latitude and longitude, or switch coordinate mode to Auto.');
+        setError('Enter both latitude and longitude, or switch coordinate mode to EXIF / Unlocated.');
         return;
       }
       latVal = parseFloat(latitude);
       lonVal = parseFloat(longitude);
-      if (Number.isNaN(latVal) || Number.isNaN(lonVal)) {
-        setError('Latitude and longitude must be valid decimal numbers.');
+      if (
+        Number.isNaN(latVal) ||
+        Number.isNaN(lonVal) ||
+        latVal < -90 ||
+        latVal > 90 ||
+        lonVal < -180 ||
+        lonVal > 180
+      ) {
+        setError('Latitude must be between -90 and 90, and longitude between -180 and 180.');
         return;
       }
       srcVal = 'user_provided';
@@ -95,10 +141,7 @@ export function ImageAnalysis({
     }
 
     try {
-      setProcessingStep('Uploading image & validating EXIF metadata...');
-      await new Promise((r) => setTimeout(r, 150));
-      setProcessingStep('Running object detection & 5-agent disaster reasoning...');
-
+      setProcessingStep('Uploading image, validating bytes & running 5-agent analysis...');
       const report = await api.analyzeImage({
         file: selectedFile,
         latitude: latVal,
@@ -139,6 +182,16 @@ export function ImageAnalysis({
     }
   };
 
+  const handleDownloadAnnotated = async () => {
+    if (!annotatedUrl || !activeResult) return;
+    setError(null);
+    try {
+      await downloadFileFromUrl(annotatedUrl, `annotated_${activeResult.image_filename}`);
+    } catch (err) {
+      setError(err.message || 'Annotated image download failed.');
+    }
+  };
+
   const annotatedUrl = resolveAssetUrl(activeResult?.annotated_image_url);
   const originalUrl = resolveAssetUrl(activeResult?.original_image_url) || previewUrl;
 
@@ -154,6 +207,7 @@ export function ImageAnalysis({
           </p>
         </div>
         <button
+          type="button"
           onClick={runSampleAnalysis}
           disabled={Boolean(processingStep)}
           className="inline-flex items-center gap-2 rounded-lg border border-cyan-400/40 bg-cyan-400/10 px-4 py-2 text-xs font-semibold text-cyan-300 transition hover:bg-cyan-400/20 disabled:opacity-50"
@@ -169,6 +223,9 @@ export function ImageAnalysis({
         <div className="space-y-5 xl:col-span-5">
           <div className="rounded-xl border border-[#24324A] bg-[#151F30] p-5">
             <div
+              role="button"
+              tabIndex={0}
+              aria-label="Upload disaster image"
               onDragOver={(e) => {
                 e.preventDefault();
                 setIsDragging(true);
@@ -176,6 +233,12 @@ export function ImageAnalysis({
               onDragLeave={() => setIsDragging(false)}
               onDrop={handleDrop}
               onClick={() => fileInputRef.current?.click()}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  fileInputRef.current?.click();
+                }
+              }}
               className={`cursor-pointer rounded-xl border-2 border-dashed p-6 text-center transition ${
                 isDragging
                   ? 'border-cyan-400 bg-cyan-400/10'
@@ -202,9 +265,19 @@ export function ImageAnalysis({
               <div className="mt-4 overflow-hidden rounded-lg border border-[#24324A] bg-[#0B1220]">
                 <div className="flex items-center justify-between border-b border-[#24324A] px-3 py-2 text-xs text-slate-400">
                   <span>Upload Preview</span>
-                  <span className="font-mono">
-                    {selectedFile ? `${(selectedFile.size / 1024).toFixed(1)} KB` : ''}
-                  </span>
+                  <div className="flex items-center gap-3">
+                    <span className="font-mono">
+                      {selectedFile ? `${(selectedFile.size / 1024).toFixed(1)} KB` : ''}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={handleClearFile}
+                      className="inline-flex items-center gap-1 rounded border border-[#24324A] px-1.5 py-0.5 text-[11px] text-slate-300 hover:border-red-400/50 hover:text-red-300"
+                    >
+                      <X className="h-3 w-3" />
+                      Clear
+                    </button>
+                  </div>
                 </div>
                 <img
                   src={previewUrl}
@@ -333,6 +406,7 @@ export function ImageAnalysis({
             )}
 
             <button
+              type="button"
               onClick={runUploadAnalysis}
               disabled={!selectedFile || Boolean(processingStep)}
               className="mt-5 flex w-full items-center justify-center gap-2 rounded-lg bg-cyan-400 px-4 py-2.5 text-sm font-semibold text-[#0B1220] transition hover:bg-cyan-300 disabled:cursor-not-allowed disabled:opacity-45"
@@ -367,6 +441,7 @@ export function ImageAnalysis({
                       ].map((tab) => (
                         <button
                           key={tab.id}
+                          type="button"
                           onClick={() => setViewMode(tab.id)}
                           className={`rounded-md px-2.5 py-1 font-medium transition ${
                             viewMode === tab.id
@@ -380,14 +455,14 @@ export function ImageAnalysis({
                     </div>
 
                     {annotatedUrl && (
-                      <a
-                        href={annotatedUrl}
-                        download={`annotated_${activeResult.image_filename}`}
+                      <button
+                        type="button"
+                        onClick={handleDownloadAnnotated}
                         className="inline-flex items-center gap-1.5 rounded-lg border border-[#24324A] bg-[#0B1220] px-3 py-1.5 text-xs font-medium text-slate-200 hover:border-cyan-400/40 hover:text-cyan-300"
                       >
                         <Download className="h-3.5 w-3.5" />
                         Download Annotated
-                      </a>
+                      </button>
                     )}
                   </div>
                 </div>
@@ -420,7 +495,7 @@ export function ImageAnalysis({
                   <Info className="mt-0.5 h-4 w-4 shrink-0 text-cyan-300" />
                   <div>
                     <span className="font-semibold text-cyan-300">
-                      Actual Model Detections vs. Estimated Assessment:{' '}
+                      Actual Model Detections ({activeResult.detection_summary?.model_name}) vs. Estimated Assessment:{' '}
                     </span>
                     {activeResult.detection_summary?.note}
                   </div>
@@ -509,12 +584,14 @@ export function ImageAnalysis({
 
                     <div className="flex gap-2 pt-1">
                       <button
+                        type="button"
                         onClick={() => onNavigate('ai-intelligence')}
                         className="flex-1 rounded-lg border border-cyan-400/40 bg-cyan-400/10 py-2 text-xs font-semibold text-cyan-300 hover:bg-cyan-400/20"
                       >
                         Inspect 5 Agents
                       </button>
                       <button
+                        type="button"
                         onClick={() => onNavigate('reports')}
                         className="flex-1 rounded-lg border border-[#24324A] bg-[#0B1220] py-2 text-xs font-semibold text-slate-200 hover:border-slate-500"
                       >
@@ -548,7 +625,11 @@ function InteractiveBoxViewer({ imageUrl, detections, metrics }) {
 
   return (
     <div className="relative mx-auto w-full max-w-full">
-      <img src={imageUrl} alt="Interactive detection overlay" className="block max-h-[420px] w-full object-contain" />
+      <img
+        src={imageUrl}
+        alt="Interactive detection overlay"
+        className="block max-h-[420px] w-full object-contain"
+      />
       <svg
         viewBox={`0 0 ${width} ${height}`}
         preserveAspectRatio="xMidYMid meet"
@@ -578,7 +659,13 @@ function InteractiveBoxViewer({ imageUrl, detections, metrics }) {
                 stroke={color}
                 strokeWidth="3"
               />
-              <rect x={x} y={Math.max(0, y - 22)} width={Math.max(95, det.class_name.length * 10 + 48)} height="22" fill={color} />
+              <rect
+                x={x}
+                y={Math.max(0, y - 22)}
+                width={Math.max(95, det.class_name.length * 10 + 48)}
+                height="22"
+                fill={color}
+              />
               <text
                 x={x + 6}
                 y={Math.max(15, y - 6)}

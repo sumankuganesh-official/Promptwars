@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import logging
 from pathlib import Path
+import threading
 import time
 from typing import Dict, List, Optional, Tuple
 import uuid
@@ -11,6 +13,8 @@ import numpy as np
 from config import settings
 from models.schemas import BoundingBox, DetectedObject, DetectionSummary
 
+
+logger = logging.getLogger("floodguard.detection")
 
 COCO_CATEGORY_MAP = {
     "person": "person",
@@ -36,6 +40,8 @@ TARGET_DISASTER_CLASSES = {
     "motorcycle",
     "bicycle",
     "boat",
+    "train",
+    "airplane",
     "traffic light",
     "fire hydrant",
     "stop sign",
@@ -45,16 +51,16 @@ TARGET_DISASTER_CLASSES = {
 
 class DetectionService:
     """
-    Runs pretrained YOLO object detection when ultralytics + weights are available.
-    Falls back cleanly to an OpenCV computer-vision detector (HOG pedestrian +
-    structural/vehicle candidate analysis) when YOLO cannot be loaded.
+    Runs pretrained YOLO object detection once loaded when ultralytics + torch are available.
+    Falls back transparently to an OpenCV computer-vision detector when YOLO cannot be loaded.
     """
 
     def __init__(self) -> None:
+        self._lock = threading.Lock()
         self._yolo_model = None
         self._yolo_checked = False
         self._yolo_available = False
-        self._yolo_error: Optional[str] = None
+        self._yolo_reason: Optional[str] = None
         self._hog = None
         hog_cls = getattr(cv2, "HOGDescriptor", None)
         if hog_cls is not None:
@@ -69,19 +75,29 @@ class DetectionService:
         if self._yolo_checked:
             return self._yolo_available
 
-        self._yolo_checked = True
-        try:
-            from ultralytics import YOLO  # type: ignore
+        with self._lock:
+            if self._yolo_checked:
+                return self._yolo_available
 
-            model_path = settings.yolo_model_path
-            self._yolo_model = YOLO(model_path)
-            self._yolo_available = True
-            self._yolo_error = None
-        except Exception as exc:
-            self._yolo_model = None
-            self._yolo_available = False
-            self._yolo_error = str(exc)
-        return self._yolo_available
+            self._yolo_checked = True
+            try:
+                from ultralytics import YOLO  # type: ignore
+
+                model_path = settings.yolo_model_path
+                self._yolo_model = YOLO(model_path)
+                self._yolo_available = True
+                self._yolo_reason = None
+                logger.info("Loaded YOLO model: %s", model_path)
+            except Exception as exc:
+                self._yolo_model = None
+                self._yolo_available = False
+                err_txt = str(exc)
+                if "4551" in err_txt or "Application Control" in err_txt:
+                    self._yolo_reason = "PyTorch DLL blocked by local Windows Application Control policy."
+                else:
+                    self._yolo_reason = "YOLO runtime unavailable in current environment."
+                logger.warning("YOLO unavailable; activating OpenCV fallback (%s).", self._yolo_reason)
+            return self._yolo_available
 
     @property
     def yolo_available(self) -> bool:
@@ -94,6 +110,13 @@ class DetectionService:
         if self._hog is not None:
             return "OpenCV Fallback (HOG + Contour Heuristic)"
         return "OpenCV Fallback (Contour + Color Heuristic)"
+
+    @property
+    def detector_note(self) -> str:
+        if self.yolo_available:
+            return f"Pretrained {settings.yolo_model_path} loaded and active."
+        base = self._yolo_reason or "YOLO weights or PyTorch unavailable."
+        return f"{base} Using honest OpenCV fallback."
 
     def detect(
         self,
@@ -116,7 +139,7 @@ class DetectionService:
                 confidence_threshold=conf,
                 inference_ms=elapsed_ms,
                 note=(
-                    "Actual pretrained YOLO object detections (COCO classes). "
+                    "Actual pretrained YOLO object detections (disaster-relevant COCO classes). "
                     "Disaster damage severity is inferred separately by the Damage Assessment Agent."
                 ),
             )
@@ -134,9 +157,8 @@ class DetectionService:
             confidence_threshold=conf,
             inference_ms=elapsed_ms,
             note=(
-                "YOLO model unavailable in current runtime; executed OpenCV computer-vision fallback "
-                "for candidate vehicle/structure region extraction. Enable ultralytics + torch without "
-                "DLL policy blocks for full pretrained YOLO COCO detection."
+                f"YOLO unavailable ({self._yolo_reason or 'runtime restriction'}); executed OpenCV "
+                "fallback heuristic for candidate vehicle/structure regions. Not equivalent to YOLO."
             ),
         )
         return detections, summary
@@ -158,7 +180,7 @@ class DetectionService:
             score = float(box.conf[0].item())
             x1, y1, x2, y2 = [round(float(v), 2) for v in box.xyxy[0].tolist()]
 
-            if cls_name not in TARGET_DISASTER_CLASSES and score < max(conf, 0.4):
+            if cls_name not in TARGET_DISASTER_CLASSES:
                 continue
 
             detections.append(
@@ -181,12 +203,11 @@ class DetectionService:
         h, w = img.shape[:2]
         detections: List[DetectedObject] = []
 
-        # 1) HOG pedestrian detection (rescaled for predictable performance)
         scale_factor = 1.0
         proc = img
         if w > 960:
             scale_factor = 960.0 / float(w)
-            proc = cv2.resize(img, (960, int(round(h * scale_factor))))
+            proc = cv2.resize(img, (960, max(1, int(round(h * scale_factor)))), interpolation=cv2.INTER_AREA)
 
         if self._hog is not None:
             try:
@@ -218,7 +239,6 @@ class DetectionService:
             except Exception:
                 pass
 
-        # 2) Structural / vehicle / roof candidate region proposals via adaptive morphology
         gray = cv2.cvtColor(proc, cv2.COLOR_BGR2GRAY)
         blurred = cv2.GaussianBlur(gray, (5, 5), 0)
         edges = cv2.Canny(blurred, 70, 170)
@@ -239,7 +259,6 @@ class DetectionService:
 
             roi = proc[y : y + ch, x : x + cw]
             sat = float(np.mean(cv2.cvtColor(roi, cv2.COLOR_BGR2HSV)[:, :, 1]))
-            # Heuristic distinction between compact vehicle-sized boxes vs larger structural roofs
             if area < proc_area * 0.035 and 1.1 <= aspect <= 2.8:
                 cls_name = "car"
                 category = "vehicle"
@@ -254,7 +273,6 @@ class DetectionService:
             if score >= conf:
                 candidates.append((score, cls_name, category, x, y, cw, ch))
 
-        # Keep top 8 non-overlapping candidates to avoid visual noise
         candidates.sort(key=lambda item: item[0], reverse=True)
         for score, cls_name, category, x, y, cw, ch in candidates[:8]:
             detections.append(

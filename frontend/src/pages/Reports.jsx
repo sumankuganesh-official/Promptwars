@@ -7,8 +7,9 @@ import {
   Image as ImageIcon,
   Check,
   AlertTriangle,
+  AlertCircle,
 } from 'lucide-react';
-import { api, resolveAssetUrl } from '../services/api';
+import { api, downloadFileFromUrl, resolveAssetUrl } from '../services/api';
 import {
   CoordSourceBadge,
   DamageBadge,
@@ -19,6 +20,7 @@ import {
 
 export function Reports({ reports, selectedReport, onSelectReport }) {
   const [copiedId, setCopiedId] = useState(null);
+  const [exportError, setExportError] = useState(null);
 
   const active = selectedReport || reports[0] || null;
 
@@ -44,6 +46,7 @@ export function Reports({ reports, selectedReport, onSelectReport }) {
       }`,
       ``,
       `DETECTION SUMMARY (${report.detection_summary?.detector_backend})`,
+      `Model:         ${report.detection_summary?.model_name || 'N/A'}`,
       `Total Objects: ${report.detection_summary?.total_objects || 0}`,
       `Classes:       ${JSON.stringify(report.detection_summary?.class_counts || {})}`,
       ``,
@@ -60,6 +63,15 @@ export function Reports({ reports, selectedReport, onSelectReport }) {
     ].join('\n');
   };
 
+  const handleDownload = async (url, filename) => {
+    setExportError(null);
+    try {
+      await downloadFileFromUrl(url, filename);
+    } catch (err) {
+      setExportError(err.message || 'Export download failed.');
+    }
+  };
+
   const downloadSummaryTxt = (report) => {
     const text = buildSummaryText(report);
     const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
@@ -67,14 +79,21 @@ export function Reports({ reports, selectedReport, onSelectReport }) {
     const a = document.createElement('a');
     a.href = url;
     a.download = `floodguard_summary_${report.analysis_id}.txt`;
+    document.body.appendChild(a);
     a.click();
+    a.remove();
     URL.revokeObjectURL(url);
   };
 
   const copySummary = async (report) => {
-    await navigator.clipboard.writeText(buildSummaryText(report));
-    setCopiedId(report.analysis_id);
-    setTimeout(() => setCopiedId(null), 1800);
+    setExportError(null);
+    try {
+      await navigator.clipboard.writeText(buildSummaryText(report));
+      setCopiedId(report.analysis_id);
+      setTimeout(() => setCopiedId(null), 1800);
+    } catch {
+      setExportError('Clipboard access unavailable in this browser context. Use Summary download instead.');
+    }
   };
 
   return (
@@ -90,24 +109,31 @@ export function Reports({ reports, selectedReport, onSelectReport }) {
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
-          <a
-            href={api.getCsvExportUrl()}
-            download="floodguard_all_reports.csv"
+          <button
+            type="button"
+            onClick={() => handleDownload(api.getCsvExportUrl(), 'floodguard_all_reports.csv')}
             className="inline-flex items-center gap-2 rounded-lg border border-cyan-400/40 bg-cyan-400/10 px-3.5 py-2 text-xs font-semibold text-cyan-300 hover:bg-cyan-400/20"
           >
             <FileSpreadsheet className="h-4 w-4" />
             Export All CSV
-          </a>
-          <a
-            href={api.getGeoJsonExportUrl()}
-            download="floodguard_all_geo.geojson"
+          </button>
+          <button
+            type="button"
+            onClick={() => handleDownload(api.getGeoJsonExportUrl(), 'floodguard_all_geo.geojson')}
             className="inline-flex items-center gap-2 rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-3.5 py-2 text-xs font-semibold text-emerald-300 hover:bg-emerald-500/20"
           >
             <FileJson className="h-4 w-4" />
             Export All GeoJSON
-          </a>
+          </button>
         </div>
       </div>
+
+      {exportError && (
+        <div className="flex items-center gap-2 rounded-lg border border-red-500/40 bg-red-500/10 p-3 text-xs text-red-200">
+          <AlertCircle className="h-4 w-4 shrink-0 text-red-400" />
+          <span>{exportError}</span>
+        </div>
+      )}
 
       {/* Reports Table + Detail Inspector */}
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
@@ -117,39 +143,46 @@ export function Reports({ reports, selectedReport, onSelectReport }) {
             Assessment Records ({reports.length})
           </div>
           <div className="max-h-[560px] space-y-2.5 overflow-y-auto pr-1">
-            {reports.map((r) => {
-              const isSelected = active?.analysis_id === r.analysis_id;
-              return (
-                <button
-                  key={r.analysis_id}
-                  onClick={() => onSelectReport(r.analysis_id)}
-                  className={`w-full rounded-lg border p-3.5 text-left transition ${
-                    isSelected
-                      ? 'border-cyan-400/50 bg-cyan-400/10'
-                      : 'border-[#24324A] bg-[#0B1220]/70 hover:border-slate-600'
-                  }`}
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2">
-                      <span className="font-mono text-xs font-bold text-white">
-                        {r.analysis_id}
-                      </span>
-                      {r.is_demo_data ? <DemoBadge /> : <LiveBadge />}
+            {reports.length === 0 ? (
+              <div className="rounded-lg border border-[#24324A] bg-[#0B1220]/60 p-6 text-center text-xs text-slate-400">
+                No assessment records visible. Upload an image or enable Demonstration Data in Settings.
+              </div>
+            ) : (
+              reports.map((r) => {
+                const isSelected = active?.analysis_id === r.analysis_id;
+                return (
+                  <button
+                    key={r.analysis_id}
+                    type="button"
+                    onClick={() => onSelectReport(r.analysis_id)}
+                    className={`w-full rounded-lg border p-3.5 text-left transition ${
+                      isSelected
+                        ? 'border-cyan-400/50 bg-cyan-400/10'
+                        : 'border-[#24324A] bg-[#0B1220]/70 hover:border-slate-600'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <span className="font-mono text-xs font-bold text-white">
+                          {r.analysis_id}
+                        </span>
+                        {r.is_demo_data ? <DemoBadge /> : <LiveBadge />}
+                      </div>
+                      <PriorityBadge
+                        level={r.pipeline?.risk_prioritisation_agent?.priority_level}
+                      />
                     </div>
-                    <PriorityBadge
-                      level={r.pipeline?.risk_prioritisation_agent?.priority_level}
-                    />
-                  </div>
-                  <div className="mt-1.5 truncate text-xs text-slate-300">
-                    {r.pipeline?.geospatial_agent?.affected_zone_name}
-                  </div>
-                  <div className="mt-1.5 flex items-center justify-between text-[11px] text-slate-400">
-                    <span>{r.detection_summary?.total_objects || 0} object(s)</span>
-                    <span>{new Date(r.timestamp).toLocaleString()}</span>
-                  </div>
-                </button>
-              );
-            })}
+                    <div className="mt-1.5 truncate text-xs text-slate-300">
+                      {r.pipeline?.geospatial_agent?.affected_zone_name}
+                    </div>
+                    <div className="mt-1.5 flex items-center justify-between text-[11px] text-slate-400">
+                      <span>{r.detection_summary?.total_objects || 0} object(s)</span>
+                      <span>{new Date(r.timestamp).toLocaleString()}</span>
+                    </div>
+                  </button>
+                );
+              })
+            )}
           </div>
         </div>
 
@@ -177,33 +210,49 @@ export function Reports({ reports, selectedReport, onSelectReport }) {
                 </div>
 
                 <div className="flex flex-wrap gap-2">
-                  <a
-                    href={api.getCsvExportUrl(active.analysis_id)}
-                    download={`floodguard_${active.analysis_id}.csv`}
+                  <button
+                    type="button"
+                    onClick={() =>
+                      handleDownload(
+                        api.getCsvExportUrl(active.analysis_id),
+                        `floodguard_${active.analysis_id}.csv`
+                      )
+                    }
                     className="inline-flex items-center gap-1.5 rounded-lg border border-[#24324A] bg-[#0B1220] px-3 py-1.5 text-xs font-medium text-slate-200 hover:border-cyan-400/40"
                   >
                     <Download className="h-3.5 w-3.5 text-cyan-300" />
                     CSV
-                  </a>
-                  <a
-                    href={api.getGeoJsonExportUrl(active.analysis_id)}
-                    download={`floodguard_${active.analysis_id}.geojson`}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      handleDownload(
+                        api.getGeoJsonExportUrl(active.analysis_id),
+                        `floodguard_${active.analysis_id}.geojson`
+                      )
+                    }
                     className="inline-flex items-center gap-1.5 rounded-lg border border-[#24324A] bg-[#0B1220] px-3 py-1.5 text-xs font-medium text-slate-200 hover:border-emerald-400/40"
                   >
                     <FileJson className="h-3.5 w-3.5 text-emerald-300" />
                     GeoJSON
-                  </a>
+                  </button>
                   {active.annotated_image_url && (
-                    <a
-                      href={resolveAssetUrl(active.annotated_image_url)}
-                      download={`annotated_${active.image_filename}`}
+                    <button
+                      type="button"
+                      onClick={() =>
+                        handleDownload(
+                          resolveAssetUrl(active.annotated_image_url),
+                          `annotated_${active.image_filename}`
+                        )
+                      }
                       className="inline-flex items-center gap-1.5 rounded-lg border border-[#24324A] bg-[#0B1220] px-3 py-1.5 text-xs font-medium text-slate-200 hover:border-cyan-400/40"
                     >
                       <ImageIcon className="h-3.5 w-3.5 text-amber-300" />
                       Image
-                    </a>
+                    </button>
                   )}
                   <button
+                    type="button"
                     onClick={() => downloadSummaryTxt(active)}
                     className="inline-flex items-center gap-1.5 rounded-lg border border-[#24324A] bg-[#0B1220] px-3 py-1.5 text-xs font-medium text-slate-200 hover:border-cyan-400/40"
                   >
@@ -211,6 +260,7 @@ export function Reports({ reports, selectedReport, onSelectReport }) {
                     Summary
                   </button>
                   <button
+                    type="button"
                     onClick={() => copySummary(active)}
                     className="inline-flex items-center gap-1.5 rounded-lg border border-[#24324A] bg-[#0B1220] px-3 py-1.5 text-xs font-medium text-slate-200 hover:border-cyan-400/40"
                   >

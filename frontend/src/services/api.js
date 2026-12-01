@@ -5,7 +5,11 @@ export function getApiBaseUrl() {
 }
 
 export function setApiBaseUrl(url) {
-  localStorage.setItem('floodguard_api_base', url.replace(/\/+$/, ''));
+  const cleaned = String(url || '').trim().replace(/\/+$/, '');
+  if (!/^https?:\/\/.+/i.test(cleaned)) {
+    throw new Error('Backend URL must start with http:// or https://');
+  }
+  localStorage.setItem('floodguard_api_base', cleaned);
 }
 
 export function resolveAssetUrl(path) {
@@ -14,20 +18,69 @@ export function resolveAssetUrl(path) {
   return `${getApiBaseUrl()}${path}`;
 }
 
-async function requestJson(endpoint, options = {}) {
-  const res = await fetch(`${getApiBaseUrl()}${endpoint}`, options);
-  if (!res.ok) {
-    let detail = `HTTP ${res.status}`;
-    try {
-      const errBody = await res.json();
-      detail = errBody.detail || errBody.message || detail;
-    } catch {
-      const text = await res.text();
-      if (text) detail = text;
+async function requestJson(endpoint, options = {}, timeoutMs = 15000) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+
+  try {
+    const res = await fetch(`${getApiBaseUrl()}${endpoint}`, {
+      ...options,
+      signal: controller.signal,
+    });
+    if (!res.ok) {
+      let detail = `HTTP ${res.status}`;
+      try {
+        const errBody = await res.json();
+        detail = errBody.detail || errBody.message || detail;
+      } catch {
+        const text = await res.text();
+        if (text) detail = text;
+      }
+      throw new Error(detail);
     }
-    throw new Error(detail);
+    return await res.json();
+  } catch (err) {
+    if (err.name === 'AbortError') {
+      throw new Error('Request timed out. Verify the backend server is running and responsive.');
+    }
+    throw err;
+  } finally {
+    clearTimeout(timer);
   }
-  return res.json();
+}
+
+export async function downloadFileFromUrl(url, fallbackFilename) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 30000);
+  try {
+    const res = await fetch(url, { signal: controller.signal });
+    if (!res.ok) {
+      let detail = `Download failed (HTTP ${res.status})`;
+      try {
+        const body = await res.json();
+        detail = body.detail || detail;
+      } catch {
+        // keep HTTP status fallback
+      }
+      throw new Error(detail);
+    }
+    const blob = await res.blob();
+    const objectUrl = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = objectUrl;
+    link.download = fallbackFilename;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(objectUrl);
+  } catch (err) {
+    if (err.name === 'AbortError') {
+      throw new Error('File download timed out.');
+    }
+    throw err;
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 export const api = {
@@ -64,10 +117,14 @@ export const api = {
     }
     if (aiMode) form.append('ai_mode', aiMode);
 
-    return requestJson('/analyze', {
-      method: 'POST',
-      body: form,
-    });
+    return requestJson(
+      '/analyze',
+      {
+        method: 'POST',
+        body: form,
+      },
+      60000
+    );
   },
 
   analyzeSampleImage: ({
@@ -82,17 +139,23 @@ export const api = {
       confidence_threshold: String(confidenceThreshold),
       ai_mode: aiMode,
     });
-    return requestJson(`/analyze/sample?${params.toString()}`, {
-      method: 'POST',
-    });
+    return requestJson(
+      `/analyze/sample?${params.toString()}`,
+      { method: 'POST' },
+      60000
+    );
   },
 
   runAgents: (payload) =>
-    requestJson('/agents/run', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
-    }),
+    requestJson(
+      '/agents/run',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      },
+      45000
+    ),
 
   getCsvExportUrl: (analysisId) => {
     const base = `${getApiBaseUrl()}/reports/export/csv`;

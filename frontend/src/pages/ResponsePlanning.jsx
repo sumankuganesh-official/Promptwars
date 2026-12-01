@@ -16,8 +16,17 @@ import {
   PriorityBadge,
 } from '../components/Badges';
 
+const REVIEW_STORAGE_KEY = 'floodguard_officer_reviews';
+
 export function ResponsePlanning({ reports, demoContext }) {
-  const [reviewDecisions, setReviewDecisions] = useState({});
+  const [reviewDecisions, setReviewDecisions] = useState(() => {
+    try {
+      const saved = localStorage.getItem(REVIEW_STORAGE_KEY);
+      return saved ? JSON.parse(saved) : {};
+    } catch {
+      return {};
+    }
+  });
 
   const prioritised = useMemo(() => {
     return [...reports].sort((a, b) => {
@@ -33,7 +42,15 @@ export function ResponsePlanning({ reports, demoContext }) {
   const resources = demoContext?.resources || [];
 
   const setDecision = (id, status) => {
-    setReviewDecisions((prev) => ({ ...prev, [id]: status }));
+    setReviewDecisions((prev) => {
+      const next = { ...prev, [id]: status };
+      try {
+        localStorage.setItem(REVIEW_STORAGE_KEY, JSON.stringify(next));
+      } catch {
+        // ignore storage quota failures
+      }
+      return next;
+    });
   };
 
   return (
@@ -104,154 +121,162 @@ export function ResponsePlanning({ reports, demoContext }) {
           </h2>
         </div>
 
-        {prioritised.map((report, index) => {
-          const risk = report.pipeline?.risk_prioritisation_agent;
-          const dmg = report.pipeline?.damage_assessment_agent;
-          const geo = report.pipeline?.geospatial_agent;
-          const plan = report.pipeline?.response_planning_agent;
-          const reviewStatus = reviewDecisions[report.analysis_id] || 'Pending Review';
+        {prioritised.length === 0 ? (
+          <div className="rounded-xl border border-dashed border-[#24324A] bg-[#151F30]/60 p-8 text-center text-xs text-slate-400">
+            No assessment records available. Upload an image or enable Demonstration Data in Settings.
+          </div>
+        ) : (
+          prioritised.map((report, index) => {
+            const risk = report.pipeline?.risk_prioritisation_agent;
+            const dmg = report.pipeline?.damage_assessment_agent;
+            const geo = report.pipeline?.geospatial_agent;
+            const plan = report.pipeline?.response_planning_agent;
+            const reviewStatus = reviewDecisions[report.analysis_id] || 'Pending Review';
 
-          return (
-            <div
-              key={report.analysis_id}
-              className="rounded-xl border border-[#24324A] bg-[#151F30] p-5"
-            >
-              <div className="flex flex-col justify-between gap-3 border-b border-[#24324A] pb-4 lg:flex-row lg:items-center">
-                <div className="flex flex-wrap items-center gap-2.5">
-                  <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-cyan-400/15 font-mono text-xs font-bold text-cyan-300">
-                    #{index + 1}
-                  </span>
-                  <span className="font-mono text-sm font-bold text-white">
-                    {report.analysis_id}
-                  </span>
-                  {report.is_demo_data ? <DemoBadge /> : <LiveBadge />}
-                  <PriorityBadge level={risk?.priority_level} />
-                  <DamageBadge level={dmg?.damage_level} />
-                  <span className="font-mono text-xs text-slate-300">
-                    Risk {risk?.risk_score}/100
-                  </span>
-                </div>
-
-                {/* Human-in-the-loop review buttons */}
-                <div className="flex flex-wrap items-center gap-2">
-                  <span
-                    className={`inline-flex items-center gap-1 rounded border px-2.5 py-1 text-xs font-medium ${
-                      reviewStatus === 'Approved by Officer'
-                        ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300'
-                        : reviewStatus === 'Hold for Verification'
-                        ? 'border-amber-500/40 bg-amber-500/15 text-amber-300'
-                        : 'border-[#24324A] bg-[#0B1220] text-slate-300'
-                    }`}
-                  >
-                    {reviewStatus === 'Approved by Officer' ? (
-                      <CheckCircle2 className="h-3.5 w-3.5" />
-                    ) : (
-                      <Clock className="h-3.5 w-3.5" />
-                    )}
-                    {reviewStatus}
-                  </span>
-                  <button
-                    onClick={() => setDecision(report.analysis_id, 'Approved by Officer')}
-                    className="rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-3 py-1 text-xs font-semibold text-emerald-300 hover:bg-emerald-500/20"
-                  >
-                    Approve Plan
-                  </button>
-                  <button
-                    onClick={() => setDecision(report.analysis_id, 'Hold for Verification')}
-                    className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-1 text-xs font-semibold text-amber-300 hover:bg-amber-500/20"
-                  >
-                    Flag Verify
-                  </button>
-                </div>
-              </div>
-
-              <div className="mt-4 grid grid-cols-1 gap-5 lg:grid-cols-3">
-                {/* Column 1: Why Prioritised + Actions */}
-                <div className="space-y-3">
-                  <div className="text-sm font-semibold text-cyan-300">
-                    {geo?.affected_zone_name}
+            return (
+              <div
+                key={report.analysis_id}
+                className="rounded-xl border border-[#24324A] bg-[#151F30] p-5"
+              >
+                <div className="flex flex-col justify-between gap-3 border-b border-[#24324A] pb-4 lg:flex-row lg:items-center">
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-cyan-400/15 font-mono text-xs font-bold text-cyan-300">
+                      #{index + 1}
+                    </span>
+                    <span className="font-mono text-sm font-bold text-white">
+                      {report.analysis_id}
+                    </span>
+                    {report.is_demo_data ? <DemoBadge /> : <LiveBadge />}
+                    <PriorityBadge level={risk?.priority_level} />
+                    <DamageBadge level={dmg?.damage_level} />
+                    <span className="font-mono text-xs text-slate-300">
+                      Risk {risk?.risk_score}/100
+                    </span>
                   </div>
-                  <p className="text-xs leading-relaxed text-slate-300">{risk?.summary}</p>
-                  <div className="space-y-1.5">
-                    <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                      Recommended First Actions
-                    </div>
-                    {plan?.recommended_first_actions?.map((act, i) => (
-                      <div key={i} className="text-xs text-slate-200">
-                        • {act}
-                      </div>
-                    ))}
-                  </div>
-                </div>
 
-                {/* Column 2: Suggested Resource Allocation */}
-                <div className="space-y-2">
-                  <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                    Suggested Resource Allocation
-                  </div>
-                  {plan?.resource_allocations?.map((alloc, i) => (
-                    <div
-                      key={i}
-                      className="rounded-lg border border-[#24324A] bg-[#0B1220]/70 p-2.5 text-xs"
+                  {/* Human-in-the-loop review buttons */}
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span
+                      className={`inline-flex items-center gap-1 rounded border px-2.5 py-1 text-xs font-medium ${
+                        reviewStatus === 'Approved by Officer'
+                          ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300'
+                          : reviewStatus === 'Hold for Verification'
+                          ? 'border-amber-500/40 bg-amber-500/15 text-amber-300'
+                          : 'border-[#24324A] bg-[#0B1220] text-slate-300'
+                      }`}
                     >
-                      <div className="flex items-center justify-between font-semibold text-white">
-                        <span>{alloc.resource_type}</span>
-                        <span className="font-mono text-cyan-300">
-                          {alloc.recommended_units} {alloc.unit_label}
-                        </span>
-                      </div>
-                      <p className="mt-1 text-[11px] text-slate-400">{alloc.rationale}</p>
-                    </div>
-                  ))}
+                      {reviewStatus === 'Approved by Officer' ? (
+                        <CheckCircle2 className="h-3.5 w-3.5" />
+                      ) : (
+                        <Clock className="h-3.5 w-3.5" />
+                      )}
+                      {reviewStatus}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setDecision(report.analysis_id, 'Approved by Officer')}
+                      className="rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-3 py-1 text-xs font-semibold text-emerald-300 hover:bg-emerald-500/20"
+                    >
+                      Approve Plan
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setDecision(report.analysis_id, 'Hold for Verification')}
+                      className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-1 text-xs font-semibold text-amber-300 hover:bg-amber-500/20"
+                    >
+                      Flag Verify
+                    </button>
+                  </div>
                 </div>
 
-                {/* Column 3: Nearby Facilities & Accessible Routes */}
-                <div className="space-y-3">
-                  <div>
-                    <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                      <Hospital className="h-3.5 w-3.5 text-red-400" />
-                      Nearby Facilities
+                <div className="mt-4 grid grid-cols-1 gap-5 lg:grid-cols-3">
+                  {/* Column 1: Why Prioritised + Actions */}
+                  <div className="space-y-3">
+                    <div className="text-sm font-semibold text-cyan-300">
+                      {geo?.affected_zone_name}
                     </div>
-                    {geo?.nearby_facilities?.length > 0 ? (
-                      <div className="mt-1.5 space-y-1.5">
-                        {geo.nearby_facilities.slice(0, 3).map((fac) => (
-                          <div
-                            key={fac.id}
-                            className="flex items-center justify-between rounded border border-[#24324A] bg-[#0B1220]/70 px-2.5 py-1.5 text-xs"
-                          >
-                            <span className="truncate text-slate-200">{fac.name}</span>
-                            <span className="ml-2 shrink-0 font-mono text-cyan-300">
-                              {fac.distance_km} km
-                            </span>
-                          </div>
-                        ))}
+                    <p className="text-xs leading-relaxed text-slate-300">{risk?.summary}</p>
+                    <div className="space-y-1.5">
+                      <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                        Recommended First Actions
                       </div>
-                    ) : (
-                      <div className="mt-1.5 flex items-center gap-1.5 text-xs text-slate-500">
-                        <Info className="h-3.5 w-3.5" />
-                        No local GIS facilities matched (unlocated or outside coverage).
-                      </div>
-                    )}
-                  </div>
-
-                  <div>
-                    <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                      <Route className="h-3.5 w-3.5 text-emerald-400" />
-                      Route Guidance
-                    </div>
-                    <div className="mt-1.5 space-y-1">
-                      {plan?.suggested_routes?.map((rt, i) => (
-                        <div key={i} className="text-[11px] leading-relaxed text-slate-300">
-                          • {rt}
+                      {plan?.recommended_first_actions?.map((act, i) => (
+                        <div key={i} className="text-xs text-slate-200">
+                          • {act}
                         </div>
                       ))}
                     </div>
                   </div>
+
+                  {/* Column 2: Suggested Resource Allocation */}
+                  <div className="space-y-2">
+                    <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                      Suggested Resource Allocation
+                    </div>
+                    {plan?.resource_allocations?.map((alloc, i) => (
+                      <div
+                        key={i}
+                        className="rounded-lg border border-[#24324A] bg-[#0B1220]/70 p-2.5 text-xs"
+                      >
+                        <div className="flex items-center justify-between font-semibold text-white">
+                          <span>{alloc.resource_type}</span>
+                          <span className="font-mono text-cyan-300">
+                            {alloc.recommended_units} {alloc.unit_label}
+                          </span>
+                        </div>
+                        <p className="mt-1 text-[11px] text-slate-400">{alloc.rationale}</p>
+                      </div>
+                    ))}
+                  </div>
+
+                  {/* Column 3: Nearby Facilities & Accessible Routes */}
+                  <div className="space-y-3">
+                    <div>
+                      <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                        <Hospital className="h-3.5 w-3.5 text-red-400" />
+                        Nearby Facilities
+                      </div>
+                      {geo?.nearby_facilities?.length > 0 ? (
+                        <div className="mt-1.5 space-y-1.5">
+                          {geo.nearby_facilities.slice(0, 3).map((fac) => (
+                            <div
+                              key={fac.id}
+                              className="flex items-center justify-between rounded border border-[#24324A] bg-[#0B1220]/70 px-2.5 py-1.5 text-xs"
+                            >
+                              <span className="truncate text-slate-200">{fac.name}</span>
+                              <span className="ml-2 shrink-0 font-mono text-cyan-300">
+                                {fac.distance_km} km
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      ) : (
+                        <div className="mt-1.5 flex items-center gap-1.5 text-xs text-slate-500">
+                          <Info className="h-3.5 w-3.5" />
+                          No local GIS facilities matched (unlocated or outside coverage).
+                        </div>
+                      )}
+                    </div>
+
+                    <div>
+                      <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                        <Route className="h-3.5 w-3.5 text-emerald-400" />
+                        Route Guidance
+                      </div>
+                      <div className="mt-1.5 space-y-1">
+                        {plan?.suggested_routes?.map((rt, i) => (
+                          <div key={i} className="text-[11px] leading-relaxed text-slate-300">
+                            • {rt}
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
                 </div>
               </div>
-            </div>
-          );
-        })}
+            );
+          })
+        )}
       </div>
     </div>
   );

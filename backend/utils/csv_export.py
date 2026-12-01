@@ -30,6 +30,15 @@ CSV_COLUMNS = [
 ]
 
 
+def _sanitize_csv_cell(value: object) -> object:
+    """Neutralize spreadsheet formula injection on string cells."""
+    if not isinstance(value, str):
+        return value
+    if value and value[0] in ("=", "+", "-", "@", "\t", "\r"):
+        return "'" + value
+    return value
+
+
 def build_reports_csv(reports: List[AnalysisReport]) -> str:
     """Serialize analysis reports and detections into structured CSV."""
     output = io.StringIO()
@@ -47,28 +56,32 @@ def build_reports_csv(reports: List[AnalysisReport]) -> str:
         risk_score = report.pipeline.risk_prioritisation_agent.risk_score
         recs = " | ".join(report.pipeline.response_planning_agent.recommended_first_actions)
 
+        base_row = {
+            "analysis_id": report.analysis_id,
+            "timestamp": report.timestamp,
+            "scenario_name": _sanitize_csv_cell(report.scenario_name),
+            "data_origin": origin,
+            "image_filename": _sanitize_csv_cell(report.image_filename),
+            "latitude": lat,
+            "longitude": lon,
+            "coordinate_source": coord_src,
+            "damage_assessment": damage,
+            "damage_confidence": damage_conf,
+            "priority_level": priority,
+            "risk_score": risk_score,
+            "agent_recommendations": _sanitize_csv_cell(recs),
+        }
+
         if not report.detections:
             writer.writerow(
                 {
-                    "analysis_id": report.analysis_id,
-                    "timestamp": report.timestamp,
-                    "scenario_name": report.scenario_name,
-                    "data_origin": origin,
-                    "image_filename": report.image_filename,
+                    **base_row,
                     "object_class": "none_detected",
                     "confidence_score": "",
                     "bbox_x1": "",
                     "bbox_y1": "",
                     "bbox_x2": "",
                     "bbox_y2": "",
-                    "latitude": lat,
-                    "longitude": lon,
-                    "coordinate_source": coord_src,
-                    "damage_assessment": damage,
-                    "damage_confidence": damage_conf,
-                    "priority_level": priority,
-                    "risk_score": risk_score,
-                    "agent_recommendations": recs,
                 }
             )
             continue
@@ -76,25 +89,13 @@ def build_reports_csv(reports: List[AnalysisReport]) -> str:
         for det in report.detections:
             writer.writerow(
                 {
-                    "analysis_id": report.analysis_id,
-                    "timestamp": report.timestamp,
-                    "scenario_name": report.scenario_name,
-                    "data_origin": origin,
-                    "image_filename": report.image_filename,
-                    "object_class": det.class_name,
+                    **base_row,
+                    "object_class": _sanitize_csv_cell(det.class_name),
                     "confidence_score": round(det.confidence, 4),
                     "bbox_x1": round(det.bbox.x1, 2),
                     "bbox_y1": round(det.bbox.y1, 2),
                     "bbox_x2": round(det.bbox.x2, 2),
                     "bbox_y2": round(det.bbox.y2, 2),
-                    "latitude": lat,
-                    "longitude": lon,
-                    "coordinate_source": coord_src,
-                    "damage_assessment": damage,
-                    "damage_confidence": damage_conf,
-                    "priority_level": priority,
-                    "risk_score": risk_score,
-                    "agent_recommendations": recs,
                 }
             )
 
